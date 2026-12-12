@@ -59,7 +59,7 @@ export function buildStudentLeaderboards(
   const rank = (
     valueFor: (
       student: StudentStats,
-    ) => { value: number; sortValue: number } | null,
+    ) => { value: number; sortValue: number; tieBreakValue?: number } | null,
   ): StudentLeaderboardEntry[] =>
     [...stats.values()]
       .map((student) => ({
@@ -71,12 +71,18 @@ export function buildStudentLeaderboards(
           entry,
         ): entry is {
           student: StudentStats;
-          metric: { value: number; sortValue: number };
+          metric: {
+            value: number;
+            sortValue: number;
+            tieBreakValue?: number;
+          };
         } => entry.metric !== null,
       )
       .sort(
         (left, right) =>
           right.metric.sortValue - left.metric.sortValue ||
+          (right.metric.tieBreakValue ?? 0) -
+            (left.metric.tieBreakValue ?? 0) ||
           left.student.user.full_name.localeCompare(
             right.student.user.full_name,
             "vi",
@@ -102,9 +108,14 @@ export function buildStudentLeaderboards(
     }),
     accuracy: rank((student) => {
       if (student.totalQuestions === 0) return null;
-      const sortValue =
+      const accuracyPct =
         (student.correctAnswers / student.totalQuestions) * 100;
-      return { value: Math.round(sortValue), sortValue };
+      const value = Math.round(accuracyPct);
+      return {
+        value,
+        sortValue: value,
+        tieBreakValue: student.quizIds.size,
+      };
     }),
   };
 }

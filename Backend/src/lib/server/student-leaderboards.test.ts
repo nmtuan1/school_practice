@@ -55,21 +55,22 @@ describe("buildStudentLeaderboards", () => {
     });
   });
 
-  it("uses unrounded accuracy to order students with the same displayed percentage", () => {
+  it("uses completed quiz count to break ties in displayed accuracy", () => {
     const leaderboards = buildStudentLeaderboards(
       [
-        { id: "a", full_name: "An", avatar_icon: "🐼", total_stars: 1 },
-        { id: "b", full_name: "Bình", avatar_icon: "🦊", total_stars: 1 },
+        { id: "a", full_name: "Bình", avatar_icon: "🐼", total_stars: 1 },
+        { id: "b", full_name: "An", avatar_icon: "🦊", total_stars: 1 },
       ],
       [
         { user_id: "a", quiz_id: "quiz-a", score: 895, total_questions: 1000 },
+        { user_id: "a", quiz_id: "quiz-b", score: 179, total_questions: 200 },
         { user_id: "b", quiz_id: "quiz-b", score: 896, total_questions: 1000 },
       ],
     );
 
     expect(leaderboards.accuracy).toEqual([
-      { id: "b", fullName: "Bình", avatarIcon: "🦊", value: 90 },
-      { id: "a", fullName: "An", avatarIcon: "🐼", value: 90 },
+      { id: "a", fullName: "Bình", avatarIcon: "🐼", value: 90 },
+      { id: "b", fullName: "An", avatarIcon: "🦊", value: 90 },
     ]);
   });
 });
