@@ -653,9 +653,9 @@ function QuizContent() {
   };
 
   return (
-    <div className="min-h-screen bg-page">
-      <div className="mx-auto w-full max-w-[1000px] px-3.5 pb-10 md:px-6">
-        <div className="flex h-16 items-center gap-2.5 md:h-[88px] md:gap-5">
+    <div className="h-[100dvh] overflow-hidden bg-page">
+      <div className="mx-auto flex h-full w-full max-w-[1000px] min-h-0 flex-col px-3.5 pb-2 md:px-6 md:pb-3">
+        <div className="flex h-[56px] shrink-0 items-center gap-2.5 md:h-[68px] md:gap-5">
           <button
             type="button"
             onClick={() => setExitOpen(true)}
@@ -690,14 +690,14 @@ function QuizContent() {
           ) : null}
         </div>
 
-        <p className="mb-3 text-center text-[12.5px] font-semibold text-ink/55">
+        <p className="mb-2 shrink-0 text-center text-[11.5px] font-semibold text-ink/55 md:text-[12.5px]">
           {copy.scoreNote}
         </p>
 
         {restoredProgress ? (
           <div
             role="status"
-            className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-ok/25 bg-ok-soft px-4 py-3 text-[13px] font-bold text-ink/75"
+            className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-ok/25 bg-ok-soft px-3 py-2 text-[12px] font-bold text-ink/75 md:px-4 md:text-[13px]"
           >
             <span>{copy.resumed}</span>
             <button
@@ -712,21 +712,21 @@ function QuizContent() {
         {progressStorageError ? (
           <p
             role="alert"
-            className="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] font-semibold text-red-800"
+            className="mb-2 shrink-0 rounded-2xl border border-red-200 bg-red-50 px-3 py-2 text-[12px] font-semibold text-red-800 md:px-4 md:text-[13px]"
           >
             {copy.storageIssue}
           </p>
         ) : null}
 
         {isStaffRole(currentUser?.role) ? (
-          <div className="mb-3 rounded-xl border border-star/35 bg-warn-soft px-4 py-3 text-[13px] font-bold text-ink/70">
+          <div className="mb-2 shrink-0 rounded-xl border border-star/35 bg-warn-soft px-3 py-2 text-[12px] font-bold text-ink/70 md:px-4 md:text-[13px]">
             Chế độ xem thử dành cho giáo viên/quản trị. Lượt làm bài sẽ không
             được lưu vào kết quả học sinh.
           </div>
         ) : null}
 
-        <main className="overflow-hidden rounded-card border border-ink/8 bg-white px-4 pt-5 shadow-raised md:px-7 md:pt-6">
-          <div className="mb-3.5 flex flex-wrap items-center gap-3">
+        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto rounded-card border border-ink/8 bg-white px-3.5 pt-3 pb-2 shadow-raised md:px-6 md:pt-4">
+          <div className="mb-2 flex shrink-0 flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-2 text-[13px] font-extrabold text-ink/70">
               <EmojiMedallion emoji={subject.emoji} tint={subject.tint} size="sm" />
               {copy.subject} · {isEnglishQuiz ? "Grade" : "Lớp"} {quiz.grade}
@@ -735,20 +735,20 @@ function QuizContent() {
               type="button"
               onClick={() => speak(question.prompt)}
               disabled={!settings.quizPlayer.enableTts}
-              className="inline-flex h-12 items-center gap-2 rounded-xl border border-ink/12 bg-sheet px-3 text-[13.5px] font-extrabold transition-[transform,background] hover:-translate-y-px hover:bg-white disabled:opacity-45 md:ml-auto md:px-4 md:text-[14px]"
+              className="inline-flex h-10 items-center gap-2 rounded-xl border border-ink/12 bg-sheet px-3 text-[12.5px] font-extrabold transition-[transform,background] hover:-translate-y-px hover:bg-white disabled:opacity-45 md:ml-auto md:px-4 md:text-[14px]"
             >
               <Volume2 size={18} strokeWidth={2.25} aria-hidden />
               {copy.listenQuestion}
             </button>
           </div>
 
-          <h1 className="max-w-[780px] text-[21px] leading-[1.34] font-extrabold md:text-[29px] md:leading-[1.32]">
+          <h1 className="mb-1 shrink-0 max-w-[780px] text-[clamp(1.125rem,3.4dvh,1.8125rem)] leading-[1.2] font-extrabold">
             {question.prompt}
           </h1>
 
           {question.imageUrl || question.stage ? (
             <div
-              className="relative mt-3.5 flex min-h-[260px] items-center justify-center gap-3 overflow-hidden rounded-control border border-ink/8 bg-sheet px-3 py-3 text-[26px] leading-none md:min-h-[380px] md:text-[32px]"
+              className="relative mt-2 flex min-h-[88px] max-h-[34dvh] flex-1 items-center justify-center gap-3 overflow-hidden rounded-control border border-ink/8 bg-sheet px-2 py-2 text-[24px] leading-none md:text-[32px]"
             >
               {question.imageUrl && failedImageQuestionId !== question.id ? (
                 <Image
@@ -757,7 +757,7 @@ function QuizContent() {
                   fill
                   sizes="(min-width: 768px) 820px, 100vw"
                   unoptimized
-                  className="object-contain p-2"
+                  className="object-contain p-1.5 md:p-2"
                   onError={() => setFailedImageQuestionId(question.id)}
                 />
               ) : (
@@ -771,7 +771,7 @@ function QuizContent() {
 
           {question.type === "multiple_choice" ? (
             <div
-              className="mt-4 grid grid-cols-1 gap-2.5 md:mt-5 md:grid-cols-2 md:gap-3.5"
+              className="mt-3 grid shrink-0 grid-cols-1 gap-2 md:grid-cols-2 md:gap-3"
               role="radiogroup"
               aria-label={copy.chooseAnswer}
             >
@@ -792,7 +792,7 @@ function QuizContent() {
                       if (phase !== "answering") return;
                       setDraft(option.id);
                     }}
-                    className={`flex h-[72px] items-center gap-3 rounded-2xl border-[1.8px] bg-white px-4 text-left text-[20px] font-extrabold transition-[transform,box-shadow,border-color] md:h-20 md:text-[22px] ${
+                    className={`flex h-[clamp(3.5rem,9dvh,5rem)] items-center gap-3 rounded-2xl border-[1.8px] bg-white px-3 text-left text-[18px] font-extrabold transition-[transform,box-shadow,border-color] md:px-4 md:text-[22px] ${
                       showRightPick
                         ? "border-ok shadow-[inset_0_0_0_3px_rgba(20,170,153,0.16),0_3px_0_var(--color-ok)]"
                         : showWrongPick
@@ -827,7 +827,7 @@ function QuizContent() {
 
           {question.type === "true_false" ? (
             <div
-              className="mt-4 grid grid-cols-2 gap-2.5 md:mt-5 md:gap-3.5"
+              className="mt-3 grid shrink-0 grid-cols-2 gap-2 md:gap-3"
               role="radiogroup"
               aria-label={copy.chooseTrueFalse}
             >
@@ -851,7 +851,7 @@ function QuizContent() {
                       if (phase !== "answering") return;
                       setDraft(option.value);
                     }}
-                    className={`relative flex h-[88px] items-center justify-center gap-2.5 rounded-[18px] border-2 bg-white text-[22px] font-black transition-[transform,box-shadow,border-color] md:h-[104px] md:text-[27px] ${
+                    className={`relative flex h-[clamp(4rem,11dvh,6.5rem)] items-center justify-center gap-2 rounded-[18px] border-2 bg-white text-[20px] font-black transition-[transform,box-shadow,border-color] md:text-[27px] ${
                       showRightPick
                         ? "border-ok shadow-[inset_0_0_0_4px_rgba(20,170,153,0.16),0_4px_0_var(--color-ok)]"
                         : showWrongPick
@@ -872,18 +872,18 @@ function QuizContent() {
           ) : null}
 
           {question.type === "fill_blank" ? (
-            <div className="mt-4 md:mt-5">
-              <div className="flex flex-col items-center gap-2 rounded-control border border-ink/8 bg-sheet px-4 py-4">
+            <div className="mt-3 shrink-0">
+              <div className="flex flex-col items-center gap-1.5 rounded-control border border-ink/8 bg-sheet px-3 py-2">
                 <span className="text-[12.5px] font-extrabold text-ink/55">
                   {copy.answer}
                 </span>
                 <span
-                  className={`num grid min-w-[96px] place-items-center rounded-control border-[2.5px] bg-white px-4 text-[34px] leading-none font-bold transition-colors md:h-[72px] md:text-[40px] ${
+                  className={`num grid min-w-[88px] place-items-center rounded-control border-[2.5px] bg-white px-4 text-[30px] leading-none font-bold transition-colors md:h-[60px] md:text-[36px] ${
                     phase === "wrong"
-                      ? "h-[56px] border-err shadow-[inset_0_0_0_3px_rgba(234,52,73,0.1)]"
+                      ? "h-[48px] border-err shadow-[inset_0_0_0_3px_rgba(234,52,73,0.1)]"
                       : phase === "correct"
-                        ? "h-[56px] border-ok"
-                        : "h-[56px] border-dashed border-toan/60"
+                        ? "h-[48px] border-ok"
+                        : "h-[48px] border-dashed border-toan/60"
                   }`}
                 >
                   {draft === null || draft === "" ? (
@@ -896,7 +896,7 @@ function QuizContent() {
 
               {question.wordBank?.length ? (
                 <div
-                  className="mx-auto mt-3.5 grid w-full max-w-[560px] grid-cols-2 gap-2 md:mt-5 md:grid-cols-4"
+                  className="mx-auto mt-2.5 grid w-full max-w-[560px] grid-cols-2 gap-2 md:grid-cols-4"
                   role="radiogroup"
                   aria-label={isEnglishQuiz ? "Choose a word" : "Chọn một từ"}
                 >
@@ -916,7 +916,7 @@ function QuizContent() {
                         aria-checked={selected}
                         disabled={phase !== "answering"}
                         onClick={() => setDraft(word)}
-                        className={`min-h-14 rounded-control border-2 bg-white px-3 py-2 text-[16px] font-extrabold transition-colors md:text-[18px] ${
+                        className={`min-h-[48px] rounded-control border-2 bg-white px-3 py-1.5 text-[15px] font-extrabold transition-colors md:text-[18px] ${
                           showRightPick
                             ? "border-ok bg-ok-soft"
                             : showWrongPick
@@ -932,7 +932,7 @@ function QuizContent() {
                   })}
                 </div>
               ) : (
-                <div className="mx-auto mt-3.5 grid w-full max-w-[280px] grid-cols-3 gap-2 md:mt-5">
+                <div className="mx-auto mt-2 grid w-full max-w-[260px] grid-cols-3 gap-1.5 md:mt-3">
                   {question.keypad === "number"
                     ? ["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((k) => (
                       <KeypadKey
@@ -990,12 +990,12 @@ function QuizContent() {
           ) : null}
 
           {question.type === "matching" ? (
-            <section className="mt-4 rounded-control border border-ink/8 bg-sheet p-3 md:mt-5 md:p-4">
-              <p className="mb-3 text-center text-[13px] font-extrabold text-ink/60">
+            <section className="mt-3 shrink-0 rounded-control border border-ink/8 bg-sheet p-2.5 md:p-3">
+              <p className="mb-2 text-center text-[12px] font-extrabold text-ink/60">
                 {copy.matchInstruction}
               </p>
-              <div className="grid grid-cols-2 gap-3 md:gap-6">
-                <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-2 md:gap-4">
+                <div className="space-y-1.5">
                   <p className="px-1 text-[12px] font-extrabold text-ink/50">
                     {copy.item}
                   </p>
@@ -1016,7 +1016,7 @@ function QuizContent() {
                           setMatchingWrong(null);
                           setSelectedMatchingLeft(pair.left);
                         }}
-                        className={`flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border-2 bg-white px-3 text-left text-[14px] font-extrabold transition-colors md:min-h-14 md:px-4 md:text-[16px] ${
+                        className={`flex min-h-[clamp(2.5rem,7dvh,3.5rem)] w-full items-center justify-between gap-2 rounded-xl border-2 bg-white px-2 text-left text-[13px] font-extrabold transition-colors md:px-3 md:text-[16px] ${
                           matched
                             ? "border-ok bg-ok-soft text-ink"
                             : isWrong
@@ -1044,7 +1044,7 @@ function QuizContent() {
                   })}
                 </div>
 
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   <p className="px-1 text-[12px] font-extrabold text-ink/50">
                     {copy.owner}
                   </p>
@@ -1114,7 +1114,7 @@ function QuizContent() {
                             setPhase("correct");
                           }
                         }}
-                        className={`flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border-2 bg-white px-3 text-left text-[14px] font-extrabold transition-colors disabled:cursor-not-allowed disabled:opacity-100 md:min-h-14 md:px-4 md:text-[16px] ${
+                        className={`flex min-h-[clamp(2.5rem,7dvh,3.5rem)] w-full items-center justify-between gap-2 rounded-xl border-2 bg-white px-2 text-left text-[13px] font-extrabold transition-colors disabled:cursor-not-allowed disabled:opacity-100 md:px-3 md:text-[16px] ${
                           isMatched
                             ? "border-ok bg-ok-soft text-ink"
                             : isWrong
@@ -1143,7 +1143,7 @@ function QuizContent() {
                 (pair) =>
                   matchingSelection[pair.left] === pair.right && pair.sentence,
               ) ? (
-                <div className="mt-3 space-y-1 border-t border-ink/8 pt-3">
+                <div className="mt-2 space-y-1 border-t border-ink/8 pt-2">
                   {question.pairs.map((pair) =>
                     matchingSelection[pair.left] === pair.right &&
                     pair.sentence ? (
@@ -1163,7 +1163,7 @@ function QuizContent() {
           {phase === "answering" ? (
             <>
               {hintOpen && question.hint && settings.quizPlayer.allowHint ? (
-                <div className="mt-4 flex items-start gap-3 rounded-control border border-star/35 bg-warn-soft px-3.5 py-3">
+                <div className="mt-2 flex items-start gap-3 rounded-control border border-star/35 bg-warn-soft px-3 py-2">
                   <CircleHelp
                     size={19}
                     strokeWidth={2.25}
@@ -1184,13 +1184,13 @@ function QuizContent() {
                 </div>
               ) : null}
 
-              <div className="mt-4 mb-4 flex flex-col-reverse items-stretch gap-2 md:mb-5 md:flex-row md:items-center md:gap-3">
+              <div className="mt-2 mb-2 flex flex-col-reverse items-stretch gap-2 md:mt-2 md:flex-row md:items-center md:gap-3">
                 {settings.quizPlayer.allowHint && question.hint ? (
                   <button
                     type="button"
                     onClick={() => setHintOpen((open) => !open)}
                     aria-expanded={hintOpen}
-                    className="inline-flex h-12 items-center justify-center gap-2 rounded-xl px-3.5 text-[15.5px] font-extrabold whitespace-nowrap text-ink/70 transition-colors hover:bg-ink/5 hover:text-ink"
+                    className="inline-flex h-10 items-center justify-center gap-2 rounded-xl px-3.5 text-[14px] font-extrabold whitespace-nowrap text-ink/70 transition-colors hover:bg-ink/5 hover:text-ink"
                   >
                     <CircleHelp size={18} strokeWidth={2.25} aria-hidden />
                     {hintOpen ? copy.hideHint : copy.showHint}
@@ -1216,7 +1216,7 @@ function QuizContent() {
           ) : null}
 
           {phase === "correct" ? (
-            <section className="relative mt-4 -mx-4 mb-0 rounded-t-[32px] border-t border-ok/25 bg-ok-soft px-4 pt-4 pb-5 md:-mx-7 md:px-7">
+            <section className="relative mt-2 -mx-3.5 mb-0 shrink-0 rounded-t-[24px] border-t border-ok/25 bg-ok-soft px-3.5 pt-3 pb-3 md:-mx-6 md:px-6">
               <span className="absolute inset-y-0 left-0 w-1.5 bg-ok" aria-hidden />
               <div className="flex gap-3.5">
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-ok text-white shadow-[0_2px_0_#0b7f72]">
@@ -1229,7 +1229,7 @@ function QuizContent() {
                   <p className="mt-1.5 max-w-[620px] text-[14px] leading-relaxed font-semibold text-ink/74 md:text-[14.5px]">
                     {question.explanation}
                   </p>
-                  <div className="mt-3.5 flex flex-col gap-2 md:flex-row md:items-center">
+                  <div className="mt-2.5 flex flex-col gap-2 md:flex-row md:items-center">
                     <Button onClick={next} size="md" className="md:h-[52px]">
                       {isLast ? copy.seeResults : copy.nextQuestion}
                       {isLast ? (
@@ -1271,7 +1271,7 @@ function QuizContent() {
           ) : null}
 
           {phase === "wrong" ? (
-            <section className="relative mt-4 -mx-4 mb-0 animate-shake rounded-t-[32px] border-t border-star/35 bg-warn-soft px-4 pt-4 pb-5 md:-mx-7 md:px-7">
+            <section className="relative mt-2 -mx-3.5 mb-0 shrink-0 animate-shake rounded-t-[24px] border-t border-star/35 bg-warn-soft px-3.5 pt-3 pb-3 md:-mx-6 md:px-6">
               <span className="absolute inset-y-0 left-0 w-1.5 bg-star" aria-hidden />
               <div className="flex gap-3.5">
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-star text-ink">
@@ -1296,7 +1296,7 @@ function QuizContent() {
                       {copy.fallbackHint}
                     </p>
                   )}
-                  <div className="mt-3.5 flex flex-col gap-2 md:flex-row md:items-center">
+                  <div className="mt-2.5 flex flex-col gap-2 md:flex-row md:items-center">
                     {revealed ? (
                       <Button onClick={next} size="md" className="md:h-[52px]">
                         {isLast ? copy.seeResults : copy.nextQuestion}
@@ -1382,7 +1382,7 @@ function KeypadKey({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="grid h-14 place-items-center rounded-control border-[1.6px] border-ink/12 bg-white text-[24px] font-semibold shadow-[0_3px_0_rgba(1,22,39,0.09)] transition-[transform,border-color] hover:-translate-y-px hover:border-ink/26 active:translate-y-[3px] active:shadow-none disabled:pointer-events-none disabled:opacity-50 md:h-[60px] md:text-[26px]"
+      className="grid h-[clamp(2.5rem,7dvh,3.75rem)] place-items-center rounded-control border-[1.6px] border-ink/12 bg-white text-[22px] font-semibold shadow-[0_3px_0_rgba(1,22,39,0.09)] transition-[transform,border-color] hover:-translate-y-px hover:border-ink/26 active:translate-y-[3px] active:shadow-none disabled:pointer-events-none disabled:opacity-50 md:text-[26px]"
       {...rest}
     >
       {children}
