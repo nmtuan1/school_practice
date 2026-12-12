@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Slab } from "@/components/ui/card";
 import { SelectInput } from "@/components/ui/field";
 import { Avatar, Chip } from "@/components/ui/bits";
+import { StudentAchievementHighlight } from "@/components/student/student-achievement-highlight";
 import { TeacherCommentConversation } from "@/components/student/teacher-comment-conversation";
 import { formatDate } from "@/lib/scoring";
 import { SUBJECT_LIST } from "@/lib/subjects";
@@ -45,6 +46,7 @@ interface StudentAttempt {
   score: number;
   totalQuestions: number;
   accuracyPct: number;
+  durationSeconds: number;
   completedAt: string;
   messages: TeacherCommentMessage[];
 }
@@ -161,6 +163,18 @@ function StudentDetailContent() {
     totalQuestions && totalCorrect !== undefined
       ? Math.round((totalCorrect / totalQuestions) * 100)
       : 0;
+  const studySeconds =
+    details?.attempts.reduce(
+      (sum, attempt) => sum + attempt.durationSeconds,
+      0,
+    ) ?? 0;
+  const teacherFeedbackCount = [
+    ...(details?.overallMessages ?? []),
+    ...(details?.attempts.flatMap((attempt) => attempt.messages) ?? []),
+  ].filter(
+    (message) =>
+      message.authorRole === "admin" || message.authorRole === "teacher",
+  ).length;
 
   const sendMessage = async (attemptId: string | null, message: string) => {
     const response = await fetch(
@@ -233,9 +247,6 @@ function StudentDetailContent() {
 
   if (!details) return null;
 
-  const lastAttempt = details.attempts[0];
-  const lastPractice = lastAttempt ? formatDate(lastAttempt.completedAt) : null;
-
   return (
     <AdminShell>
       <Link
@@ -265,28 +276,17 @@ function StudentDetailContent() {
           )}
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-xl bg-sheet px-3 py-2.5">
-            <p className="text-[11px] font-bold text-ink/50">Lượt làm</p>
-            <p className="num mt-1 text-[18px] font-black">{totalAttempts}</p>
-          </div>
-          <div className="rounded-xl bg-sheet px-3 py-2.5">
-            <p className="text-[11px] font-bold text-ink/50">Đề đã làm</p>
-            <p className="num mt-1 text-[18px] font-black">{completedQuizzes}</p>
-          </div>
-          <div className="rounded-xl bg-sheet px-3 py-2.5">
-            <p className="text-[11px] font-bold text-ink/50">Tỉ lệ đúng</p>
-            <p className="num mt-1 text-[18px] font-black">{overallAccuracy}%</p>
-          </div>
-          <div className="rounded-xl bg-sheet px-3 py-2.5">
-            <p className="text-[11px] font-bold text-ink/50">Sao · học gần nhất</p>
-            <p className="num mt-1 text-[14px] font-black">
-              ⭐ {details.student.totalStars} ·{" "}
-              {lastPractice ? lastPractice.date : "Chưa học"}
-            </p>
-          </div>
-        </div>
       </Slab>
+
+      <StudentAchievementHighlight
+        studentName={details.student.fullName}
+        completedQuizzesCount={completedQuizzes}
+        attemptsCount={totalAttempts}
+        starsCount={details.student.totalStars}
+        accuracyPct={overallAccuracy}
+        teacherFeedbackCount={teacherFeedbackCount}
+        studySeconds={studySeconds}
+      />
 
       {error ? (
         <p className="mt-3 rounded-xl bg-err/8 px-3 py-2 text-[13px] font-bold text-err" role="alert">

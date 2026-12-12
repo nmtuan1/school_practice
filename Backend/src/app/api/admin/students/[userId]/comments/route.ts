@@ -35,7 +35,7 @@ async function loadAttempts(
     const { data, error } = await db
       .from("quiz_attempts")
       .select(
-        "id, quiz_id, subject, grade, score, total_questions, accuracy_pct, completed_at",
+        "id, quiz_id, subject, grade, score, total_questions, accuracy_pct, duration_seconds, completed_at",
       )
       .eq("user_id", userId)
       .order("completed_at", { ascending: false })
@@ -181,6 +181,7 @@ export async function GET(
         score: Number(attempt.score),
         totalQuestions: Number(attempt.total_questions),
         accuracyPct: Number(attempt.accuracy_pct),
+        durationSeconds: Number(attempt.duration_seconds ?? 0),
         completedAt: String(attempt.completed_at),
         messages: messagesByAttempt.get(String(attempt.id)) ?? [],
       })),

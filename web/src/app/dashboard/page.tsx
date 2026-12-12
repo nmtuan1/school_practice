@@ -8,6 +8,7 @@ import { RequireUser } from "@/components/layout/require-user";
 import { StudentShell } from "@/components/layout/student-shell";
 import { EmojiMedallion, ProgressBar, StarTab } from "@/components/ui/bits";
 import { Sheet } from "@/components/ui/card";
+import { StudentAchievementHighlight } from "@/components/student/student-achievement-highlight";
 import { TeacherCommentConversation } from "@/components/student/teacher-comment-conversation";
 import { buildAllProgress, formatDate, weightedAccuracy } from "@/lib/scoring";
 import { hasStaffComment } from "@/lib/student-comments";
@@ -109,15 +110,6 @@ function DashboardContent() {
     }),
     [studentAttempts, teacherComments, currentUser],
   );
-  const totalStudyHours = Math.floor(achievementStats.studySeconds / 3600);
-  const totalStudyMinutes = Math.floor(
-    (achievementStats.studySeconds % 3600) / 60,
-  );
-  const studyTimeLabel =
-    achievementStats.studySeconds < 60
-      ? `${achievementStats.studySeconds} giây`
-      : `${totalStudyHours} giờ ${totalStudyMinutes} phút`;
-
   const grade1Open = settings.enabledGrades.includes(1);
   const visibleSubjects = SUBJECT_LIST.filter(
     (s) => settings.grade1Subjects[s.id],
@@ -145,87 +137,15 @@ function DashboardContent() {
 
   return (
     <StudentShell>
-      <section
-        aria-labelledby="student-achievements-heading"
-        className="relative mb-4 overflow-hidden rounded-card border border-[#f1d58a] bg-gradient-to-br from-[#fff8df] via-[#fffdf5] to-[#edf8ef] px-4 py-4 shadow-lift md:px-6 md:py-5"
-      >
-        <div className="flex items-start gap-3">
-          <span
-            className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/80 text-[26px] shadow-[0_3px_0_rgba(1,22,39,0.06)] md:size-14 md:text-[30px]"
-            aria-hidden
-          >
-            🏆
-          </span>
-          <div className="min-w-0">
-            <p className="text-[12px] font-extrabold uppercase tracking-wide text-[#8a6413]">
-              Thành tích học tập
-            </p>
-            <h1
-              id="student-achievements-heading"
-              className="mt-0.5 text-[20px] leading-tight font-black text-ink md:text-[25px]"
-            >
-              {currentUser?.fullName
-                ? achievementStats.attemptsCount > 0
-                  ? `Chúc mừng, ${currentUser.fullName}!`
-                  : `Chào mừng con, ${currentUser.fullName}!`
-                : "Chào mừng con!"}
-            </h1>
-            <p className="mt-1 text-[13px] leading-relaxed font-semibold text-ink/65">
-              {achievementStats.attemptsCount > 0
-                ? `Con đã hoàn thành ${achievementStats.completedQuizzesCount} đề bài qua ${achievementStats.attemptsCount} lượt làm. Cùng tiếp tục cố gắng nhé!`
-                : "Hãy chọn một môn học để bắt đầu hành trình và thu thập những ngôi sao đầu tiên nhé!"}
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          {[
-            {
-              icon: "📝",
-              label: "Đề đã hoàn thành",
-              value: achievementStats.completedQuizzesCount,
-            },
-            {
-              icon: "✏️",
-              label: "Lượt làm bài",
-              value: achievementStats.attemptsCount,
-            },
-            {
-              icon: "⭐",
-              label: "Sao hiện có",
-              value: currentUser?.totalStars ?? 0,
-            },
-            {
-              icon: "🎯",
-              label: "Tỉ lệ trả lời đúng",
-              value: `${achievementStats.accuracyPct}%`,
-            },
-            {
-              icon: "💬",
-              label: "Nhận xét thầy cô",
-              value: achievementStats.teacherFeedbackCount,
-            },
-            {
-              icon: "⏱️",
-              label: "Thời gian học",
-              value: studyTimeLabel,
-            },
-          ].map((stat) => (
-            <div
-              key={stat.label}
-              className="min-w-0 rounded-xl border border-white/80 bg-white/75 px-3 py-2.5"
-            >
-              <p className="flex items-center gap-1.5 text-[10.5px] leading-tight font-bold text-ink/55 sm:text-[11px]">
-                <span aria-hidden>{stat.icon}</span>
-                <span className="truncate">{stat.label}</span>
-              </p>
-              <p className="num mt-1 text-[19px] leading-none font-black text-ink md:text-[22px]">
-                {stat.value}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
+      <StudentAchievementHighlight
+        studentName={currentUser?.fullName ?? "con"}
+        completedQuizzesCount={achievementStats.completedQuizzesCount}
+        attemptsCount={achievementStats.attemptsCount}
+        starsCount={currentUser?.totalStars ?? 0}
+        accuracyPct={achievementStats.accuracyPct}
+        teacherFeedbackCount={achievementStats.teacherFeedbackCount}
+        studySeconds={achievementStats.studySeconds}
+      />
 
       <div className="flex flex-wrap items-center gap-2.5 rounded-[20px] bg-sheet px-3.5 py-3 md:gap-5 md:px-5 md:py-3.5">
         <span className="text-[12.5px] font-extrabold text-ink/55">
