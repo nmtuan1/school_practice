@@ -5,6 +5,19 @@ interface StudentForRanking {
   totalStars: number;
 }
 
+export interface StudentLeaderboardEntry {
+  id: string;
+  fullName: string;
+  avatarIcon: string;
+  value: number;
+}
+
+export interface StudentLeaderboards {
+  stars: StudentLeaderboardEntry[];
+  completedQuizzes: StudentLeaderboardEntry[];
+  accuracy: StudentLeaderboardEntry[];
+}
+
 export interface ClassRank {
   rank: number;
   classSize: number;

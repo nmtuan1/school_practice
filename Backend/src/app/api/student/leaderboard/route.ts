@@ -1,0 +1,101 @@
+import {
+  ApiError,
+  currentUser,
+  errorResponse,
+} from "@/lib/server/auth";
+import {
+  buildStudentLeaderboards,
+  type LeaderboardAttemptRow,
+  type LeaderboardStudentRow,
+} from "@/lib/server/student-leaderboards";
+import { getSupabase } from "@/lib/server/supabase";
+
+const PAGE_SIZE = 1000;
+
+async function loadClassmates(
+  grade: number,
+  className: string,
+): Promise<LeaderboardStudentRow[]> {
+  const db = getSupabase();
+  const students: LeaderboardStudentRow[] = [];
+  let offset = 0;
+
+  while (true) {
+    const { data, error } = await db
+      .from("users")
+      .select("id, full_name, avatar_icon, total_stars")
+      .eq("grade", grade)
+      .eq("class_name", className)
+      .eq("role", "student")
+      .eq("is_active", true)
+      .order("id")
+      .range(offset, offset + PAGE_SIZE - 1);
+    if (error) throw new Error(`Không thể tải danh sách lớp: ${error.message}`);
+
+    const rows = data ?? [];
+    students.push(
+      ...rows.map((row) => ({
+        id: String(row.id),
+        full_name: String(row.full_name),
+        avatar_icon: String(row.avatar_icon),
+        total_stars: Number(row.total_stars),
+      })),
+    );
+    offset += rows.length;
+    if (rows.length < PAGE_SIZE) break;
+  }
+
+  return students;
+}
+
+async function loadAttempts(
+  studentIds: string[],
+): Promise<LeaderboardAttemptRow[]> {
+  if (studentIds.length === 0) return [];
+
+  const db = getSupabase();
+  const attempts: LeaderboardAttemptRow[] = [];
+  let offset = 0;
+
+  while (true) {
+    const { data, error } = await db
+      .from("quiz_attempts")
+      .select("user_id, quiz_id, score, total_questions")
+      .in("user_id", studentIds)
+      .order("id")
+      .range(offset, offset + PAGE_SIZE - 1);
+    if (error) throw new Error(`Không thể tải số liệu lớp: ${error.message}`);
+
+    const rows = data ?? [];
+    attempts.push(
+      ...rows.map((row) => ({
+        user_id: String(row.user_id),
+        quiz_id: String(row.quiz_id),
+        score: Number(row.score),
+        total_questions: Number(row.total_questions),
+      })),
+    );
+    offset += rows.length;
+    if (rows.length < PAGE_SIZE) break;
+  }
+
+  return attempts;
+}
+
+export async function GET() {
+  try {
+    const user = await currentUser();
+    if (user.role !== "student") {
+      throw new ApiError("Chỉ học sinh mới xem được bảng vinh danh lớp.", 403);
+    }
+
+    const classmates = await loadClassmates(user.grade, user.className);
+    const attempts = await loadAttempts(classmates.map((student) => student.id));
+
+    return Response.json({
+      leaderboards: buildStudentLeaderboards(classmates, attempts),
+    });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}

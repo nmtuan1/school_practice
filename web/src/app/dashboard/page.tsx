@@ -9,6 +9,7 @@ import { StudentShell } from "@/components/layout/student-shell";
 import { EmojiMedallion, ProgressBar, StarTab } from "@/components/ui/bits";
 import { Sheet } from "@/components/ui/card";
 import { StudentAchievementHighlight } from "@/components/student/student-achievement-highlight";
+import { ClassLeaderboards } from "@/components/student/class-leaderboards";
 import { TeacherCommentConversation } from "@/components/student/teacher-comment-conversation";
 import { buildAllProgress, formatDate, weightedAccuracy } from "@/lib/scoring";
 import { hasStaffComment } from "@/lib/student-comments";
@@ -146,6 +147,8 @@ function DashboardContent() {
         teacherFeedbackCount={achievementStats.teacherFeedbackCount}
         studySeconds={achievementStats.studySeconds}
       />
+
+      {currentUser?.role === "student" ? <ClassLeaderboards /> : null}
 
       <div className="flex flex-wrap items-center gap-2.5 rounded-[20px] bg-sheet px-3.5 py-3 md:gap-5 md:px-5 md:py-3.5">
         <span className="text-[12.5px] font-extrabold text-ink/55">
