@@ -40,6 +40,19 @@ Mở http://localhost:3000. Frontend mặc định proxy `/api/*` đến
 `http://127.0.0.1:3001`. Đặt `BACKEND_URL` trong `web/.env.local` nếu backend
 chạy ở host/port khác. Đặt URL này khi build frontend cho môi trường production.
 
+## Deploy trên Netlify
+
+Deploy frontend và backend thành hai Netlify site từ cùng repository:
+
+- Frontend dùng package/base directory `web/`; cấu hình ở `netlify.toml`.
+- Backend dùng base directory `Backend/`; cấu hình ở `Backend/netlify.toml`.
+- Trên site Backend, đặt `SUPABASE_URL`, `SUPABASE_SECRET_KEY` và
+  `SESSION_SECRET` (ít nhất 32 byte) trong environment variables của Netlify.
+- Trên site frontend, đặt `BACKEND_URL` thành URL HTTPS của site Backend, không
+  có dấu `/` ở cuối. Sau khi thay đổi biến này, redeploy frontend.
+- Khởi tạo Supabase theo [`Datable/README.md`](./Datable/README.md) trước khi
+  đăng nhập hoặc dùng API.
+
 ## Xuất đề PDF
 
 Trong danh sách bài luyện tập của từng môn, chọn **Tải PDF** để tải toàn bộ câu
