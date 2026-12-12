@@ -9,8 +9,10 @@ import { RequireUser } from "@/components/layout/require-user";
 import { Button } from "@/components/ui/button";
 import { Slab } from "@/components/ui/card";
 import { Chip } from "@/components/ui/bits";
+import { TeacherCommentConversation } from "@/components/student/teacher-comment-conversation";
 import { correctLabel, storedAnswerLabel } from "@/lib/answers";
 import { attemptsFor, formatDuration } from "@/lib/scoring";
+import { hasStaffComment, messagesForAttempt } from "@/lib/student-comments";
 import { useApp } from "@/lib/store";
 import { SUBJECT_META } from "@/lib/subjects";
 
@@ -26,7 +28,13 @@ function ResultContent() {
   const params = useParams<{ quizId: string }>();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { currentUser, quizzes, attempts } = useApp();
+  const {
+    currentUser,
+    quizzes,
+    attempts,
+    teacherComments,
+    replyToTeacherComment,
+  } = useApp();
 
   const requestedAttemptId = searchParams.get("attempt");
   const quiz = quizzes.find((q) => q.id === params.quizId);
@@ -37,6 +45,10 @@ function ResultContent() {
         )
       : attemptsFor(attempts, currentUser.id, params.quizId)[0]
     : undefined;
+  const attemptComments = latest
+    ? messagesForAttempt(teacherComments, latest.id)
+    : [];
+  const hasAttemptFeedback = hasStaffComment(attemptComments);
 
   if (!quiz) {
     return (
@@ -191,6 +203,23 @@ function ResultContent() {
             {copy.score} {latest.score} / {latest.totalQuestions} {copy.correct}{" "}
             <span className="font-extrabold text-ink/55">— {latest.accuracyPct}%</span>
           </h1>
+
+          {hasAttemptFeedback ? (
+            <TeacherCommentConversation
+              title={
+                isEnglishQuiz
+                  ? "Teacher feedback"
+                  : "Nhận xét và trao đổi với thầy cô"
+              }
+              messages={attemptComments}
+              viewer={currentUser?.role === "student" ? "student" : "staff"}
+              canReply={currentUser?.role === "student"}
+              onReply={(message) =>
+                replyToTeacherComment(latest.id, message).then(() => undefined)
+              }
+              className="mx-auto mt-4 max-w-[600px] text-left"
+            />
+          ) : null}
 
           <div className="mx-auto mt-5 flex max-w-[600px] flex-wrap items-stretch justify-center gap-y-4 md:mt-6 md:flex-nowrap">
             <div className="flex flex-1 flex-col items-center gap-1.5 px-4 md:px-7">

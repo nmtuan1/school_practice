@@ -126,11 +126,19 @@ export function questionFromDatabase(value: unknown): Question {
       Array.isArray(value.wordBank) && value.wordBank.length > 0
         ? value.wordBank
         : undefined;
+    const keypad =
+      value.keypad === "number" || value.keypad === "letter"
+        ? value.keypad
+        : value.keypadType === "number" || value.keypadType === "letter"
+          ? value.keypadType
+          : /^\d+$/.test(correctAnswer.trim())
+            ? "number"
+            : "letter";
     return {
       ...base,
       type: "fill_blank",
       correctAnswer,
-      keypad: /^\d+$/.test(correctAnswer.trim()) ? "number" : "letter",
+      keypad,
       wordBank,
     };
   }

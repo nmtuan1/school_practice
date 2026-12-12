@@ -1,7 +1,42 @@
 import { currentUser, errorResponse, toUser } from "@/lib/server/auth";
 import { settingsFromRows, toAttempt, toQuiz } from "@/lib/server/models";
 import { getSupabase } from "@/lib/server/supabase";
-import { isStaffRole } from "@/lib/types";
+import { isStaffRole, type TeacherCommentMessage } from "@/lib/types";
+
+const COMMENT_PAGE_SIZE = 1000;
+
+async function loadStudentCommentMessages(
+  db: ReturnType<typeof getSupabase>,
+  studentId: string,
+): Promise<TeacherCommentMessage[]> {
+  const comments: TeacherCommentMessage[] = [];
+  let offset = 0;
+  while (true) {
+    const { data, error } = await db
+      .from("student_comment_messages")
+      .select("id, student_id, attempt_id, author_role, message, created_at")
+      .eq("student_id", studentId)
+      .order("created_at")
+      .order("id")
+      .range(offset, offset + COMMENT_PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+
+    const rows = data ?? [];
+    comments.push(
+      ...rows.map((row) => ({
+        id: String(row.id),
+        studentId: String(row.student_id),
+        attemptId: row.attempt_id ? String(row.attempt_id) : null,
+        authorRole: row.author_role,
+        message: String(row.message),
+        createdAt: String(row.created_at),
+      })),
+    );
+    offset += rows.length;
+    if (rows.length < COMMENT_PAGE_SIZE) break;
+  }
+  return comments;
+}
 
 export async function GET() {
   try {
@@ -15,7 +50,12 @@ export async function GET() {
         .eq("is_published", true);
     }
 
-    const [quizResult, settingsResult, attemptResult] = await Promise.all([
+    const [
+      quizResult,
+      settingsResult,
+      attemptResult,
+      teacherComments,
+    ] = await Promise.all([
       quizQuery,
       db.from("app_settings").select("key, value"),
       !isStaff
@@ -25,6 +65,9 @@ export async function GET() {
             .eq("user_id", user.id)
             .order("completed_at", { ascending: false })
         : Promise.resolve({ data: [], error: null }),
+      !isStaff
+        ? loadStudentCommentMessages(db, user.id)
+        : Promise.resolve([] as TeacherCommentMessage[]),
     ]);
 
     if (quizResult.error) throw new Error(quizResult.error.message);
@@ -60,6 +103,7 @@ export async function GET() {
         .map((row) => toQuiz(row)),
       attempts: (attemptResult.data ?? []).map((row) => toAttempt(row)),
       settings,
+      teacherComments,
     });
   } catch (error) {
     return errorResponse(error);

@@ -16,6 +16,7 @@ import type {
   Quiz,
   QuizAttempt,
   SubjectId,
+  TeacherCommentMessage,
   User,
 } from "./types";
 
@@ -25,6 +26,7 @@ interface PersistedState {
   quizzes: Quiz[];
   attempts: QuizAttempt[];
   settings: AppSettings;
+  teacherComments: TeacherCommentMessage[];
 }
 
 const initialState: PersistedState = {
@@ -33,10 +35,12 @@ const initialState: PersistedState = {
   quizzes: [],
   attempts: [],
   settings: DEFAULT_SETTINGS,
+  teacherComments: [],
 };
 
-interface BootstrapResponse extends PersistedState {
+interface BootstrapResponse extends Omit<PersistedState, "teacherComments"> {
   currentUser: User;
+  teacherComments?: TeacherCommentMessage[];
 }
 
 async function apiRequest<T>(
@@ -70,6 +74,11 @@ export interface NewQuizInput {
   questions: Question[];
 }
 
+export type UpdateQuizInput = Pick<
+  Quiz,
+  "title" | "topic" | "description" | "questions"
+>;
+
 export interface NewStudentInput {
   fullName: string;
   username: string;
@@ -91,6 +100,7 @@ interface AppContextValue extends PersistedState {
   updateAvatar: (icon: string) => Promise<void>;
   changePassword: (current: string, next: string) => Promise<string | null>;
   addQuiz: (input: NewQuizInput) => Promise<Quiz>;
+  updateQuiz: (quizId: string, input: UpdateQuizInput) => Promise<Quiz>;
   recordAttempt: (
     attempt: Omit<
       QuizAttempt,
@@ -106,6 +116,10 @@ interface AppContextValue extends PersistedState {
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   addStudent: (input: NewStudentInput) => Promise<string | null>;
   resetStudentPassword: (userId: string) => Promise<string>;
+  replyToTeacherComment: (
+    attemptId: string | null,
+    message: string,
+  ) => Promise<TeacherCommentMessage>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -117,6 +131,7 @@ function applyBootstrap(data: BootstrapResponse): PersistedState {
     quizzes: data.quizzes,
     attempts: data.attempts,
     settings: data.settings,
+    teacherComments: data.teacherComments ?? [],
   };
 }
 
@@ -261,6 +276,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return result.quiz;
   }, []);
 
+  const updateQuiz = useCallback<AppContextValue["updateQuiz"]>(
+    async (quizId, input) => {
+      const result = await apiRequest<{ quiz: Quiz }>(
+        `/api/admin/quizzes/${encodeURIComponent(quizId)}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(input),
+        },
+      );
+      setState((previous) => ({
+        ...previous,
+        quizzes: previous.quizzes.map((quiz) =>
+          quiz.id === quizId ? result.quiz : quiz,
+        ),
+      }));
+      return result.quiz;
+    },
+    [],
+  );
+
   const recordAttempt = useCallback<AppContextValue["recordAttempt"]>(
     async (draft) => {
       const result = await apiRequest<{ attempt: QuizAttempt }>("/api/attempts", {
@@ -334,6 +369,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return result.temporaryPassword;
   }, []);
 
+  const replyToTeacherComment = useCallback<
+    AppContextValue["replyToTeacherComment"]
+  >(async (attemptId, message) => {
+    const result = await apiRequest<{ message: TeacherCommentMessage }>(
+      "/api/student/comments",
+      {
+        method: "POST",
+        body: JSON.stringify({ attemptId, message }),
+      },
+    );
+    setState((previous) => ({
+      ...previous,
+      teacherComments: [...previous.teacherComments, result.message],
+    }));
+    return result.message;
+  }, []);
+
   const value = useMemo<AppContextValue>(
     () => ({
       ...state,
@@ -345,10 +397,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateAvatar,
       changePassword,
       addQuiz,
+      updateQuiz,
       recordAttempt,
       updateSettings,
       addStudent,
       resetStudentPassword,
+      replyToTeacherComment,
     }),
     [
       state,
@@ -360,10 +414,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateAvatar,
       changePassword,
       addQuiz,
+      updateQuiz,
       recordAttempt,
       updateSettings,
       addStudent,
       resetStudentPassword,
+      replyToTeacherComment,
     ],
   );
 

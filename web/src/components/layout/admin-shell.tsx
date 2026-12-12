@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Eye,
+  List,
   LogOut,
   Settings2,
   Users,
@@ -17,6 +18,7 @@ import { useToast } from "@/lib/toast";
 const NAV = [
   { href: "/dashboard", label: "Xem giao diện học sinh", icon: Eye },
   { href: "/admin/settings", label: "Cài đặt nội dung", icon: Settings2 },
+  { href: "/admin/quizzes", label: "Quản lý bộ đề", icon: List },
   { href: "/admin/quiz-builder", label: "Tạo đề luyện tập", icon: SquarePen },
   { href: "/admin/settings#students", label: "Học sinh", icon: Users },
 ];

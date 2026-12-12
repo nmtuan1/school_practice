@@ -1,6 +1,9 @@
 # Datable — Supabase và dữ liệu
 
 - `DB_schema.sql`: bảng, index, RLS, trigger và hàm ghi kết quả theo transaction.
+- `migrations/20261212_teacher_comments.sql`: schema nhận xét đời đầu.
+- `migrations/20261212_teacher_comments_v2.sql`: chuyển nhận xét cũ (nếu có)
+  sang luồng trao đổi giữa giáo viên và học sinh.
 - `src/types.ts`: kiểu dữ liệu dùng chung giữa giao diện và backend.
 - `src/defaults.ts`: cấu hình mặc định.
 - `src/mockQuizzes.ts`: 14 bộ đề mẫu Lớp 1 được dùng bởi seed script.
@@ -24,6 +27,11 @@
 4. Cấu hình `Backend/.env.local` theo `Backend/.env.example`.
 5. Từ thư mục `Backend`, chạy `npm run db:seed` để nạp đề mẫu. Lệnh có thể
    chạy lại; đề/cài đặt đã tồn tại sẽ không bị ghi đè.
+
+Nếu database đã được khởi tạo trước khi có luồng trao đổi nhận xét, chạy
+[`migrations/20261212_teacher_comments_v2.sql`](./migrations/20261212_teacher_comments_v2.sql)
+trong Supabase SQL Editor trước khi deploy phiên bản mới. Migration này tạo
+bảng hội thoại và chuyển các nhận xét cũ nếu bảng đời đầu đã tồn tại.
 
 ## Cấp quyền giáo viên
 

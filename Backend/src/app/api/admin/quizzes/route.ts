@@ -6,11 +6,10 @@ import {
 } from "@/lib/server/auth";
 import {
   questionToDatabase,
-  questionFromDatabase,
   toQuiz,
 } from "@/lib/server/models";
 import { getSupabase } from "@/lib/server/supabase";
-import { isAllowedQuizImageUrl } from "@/lib/server/quiz-images";
+import { validateQuizQuestions } from "@/lib/server/quiz-validation";
 import { slugify } from "@/lib/scoring";
 import { SUBJECT_CODES } from "@/lib/types";
 
@@ -36,40 +35,12 @@ export async function POST(request: Request) {
       !body.topic.trim() ||
       typeof body.title !== "string" ||
       body.title.trim().length < 5 ||
-      !Array.isArray(body.questions) ||
-      body.questions.length < 1 ||
-      body.questions.length > 50
+      !Array.isArray(body.questions)
     ) {
       throw new ApiError("Thông tin bộ đề chưa hợp lệ.", 400);
     }
 
-    const questions = body.questions.map(questionFromDatabase);
-    const questionIds = questions.map((question) => question.id);
-    if (
-      questions.some(
-        (question) =>
-          question.prompt.trim().length < 5 ||
-          question.explanation.length > 2000 ||
-          (question.imageUrl !== undefined &&
-            !isAllowedQuizImageUrl(question.imageUrl)),
-      ) ||
-      new Set(questionIds).size !== questionIds.length
-    ) {
-      throw new ApiError(
-        "Danh sách câu hỏi hoặc đường dẫn ảnh chưa hợp lệ.",
-        400,
-      );
-    }
-    if (
-      questions.some(
-        (question) =>
-          question.type === "multiple_choice" &&
-          (question.options.length < 2 ||
-            question.options.some((option) => !option.label.trim())),
-      )
-    ) {
-      throw new ApiError("Mỗi câu trắc nghiệm cần ít nhất hai lựa chọn.", 400);
-    }
+    const questions = validateQuizQuestions(body.questions);
 
     const baseId = `g${body.grade}_${body.subject}_${slugify(body.title) || "de-moi"}`;
     const db = getSupabase();

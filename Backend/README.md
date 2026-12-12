@@ -30,6 +30,14 @@ kết quả làm bài, cài đặt admin, học sinh và bộ đề. Các thao t
 frontend. Có thể giữ các biến publishable/JWKS đã có trong `.env`; Backend không
 đọc chúng.
 
+Giáo viên và quản trị viên có thể tạo bộ đề bằng `POST /api/admin/quizzes` và
+cập nhật nội dung đề bằng `PATCH /api/admin/quizzes/{quizId}`. Tiến độ học tập
+theo từng học sinh và môn, cùng số lượt làm, đề hoàn thành và tỉ lệ đúng, được
+cung cấp qua `GET /api/admin/student-progress` chỉ dành cho giáo viên và quản
+trị viên. Luồng nhận xét cho từng học sinh được đọc/ghi qua
+`GET|POST /api/admin/students/{userId}/comments`; học sinh đọc nhận xét của
+chính mình qua bootstrap và trả lời bằng `POST /api/student/comments`.
+
 Ảnh câu hỏi được tải lên qua Backend khi xuất bản đề; chỉ tài khoản giáo viên hoặc
 quản trị viên được phép tải ảnh JPEG, PNG hoặc WebP có dung lượng tối đa 2 MB
 mỗi ảnh và 20 MB cho mỗi bộ đề. Không cần thêm khóa Supabase vào frontend.

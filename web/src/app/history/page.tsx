@@ -8,6 +8,7 @@ import { RequireUser } from "@/components/layout/require-user";
 import { StudentShell } from "@/components/layout/student-shell";
 import { Slab } from "@/components/ui/card";
 import { Stars } from "@/components/ui/bits";
+import { TeacherCommentConversation } from "@/components/student/teacher-comment-conversation";
 import {
   attemptsFor,
   buildAllProgress,
@@ -15,12 +16,19 @@ import {
   formatDuration,
   weightedAccuracy,
 } from "@/lib/scoring";
+import { hasStaffComment, messagesForAttempt } from "@/lib/student-comments";
 import { useApp } from "@/lib/store";
 import { SUBJECT_LIST } from "@/lib/subjects";
 import type { SubjectId } from "@/lib/types";
 
 function HistoryContent() {
-  const { currentUser, quizzes, attempts } = useApp();
+  const {
+    currentUser,
+    quizzes,
+    attempts,
+    teacherComments,
+    replyToTeacherComment,
+  } = useApp();
   const [filter, setFilter] = useState<SubjectId | "all">("all");
 
   const progress = useMemo(
@@ -47,6 +55,10 @@ function HistoryContent() {
 
   const filtered =
     filter === "all" ? myAttempts : myAttempts.filter((a) => a.subject === filter);
+  const overallComments = teacherComments.filter(
+    (comment) => comment.attemptId === null,
+  );
+  const hasOverallFeedback = hasStaffComment(overallComments);
 
   const quizTitle = (quizId: string) =>
     quizzes.find((q) => q.id === quizId)?.title ?? quizId;
@@ -89,6 +101,19 @@ function HistoryContent() {
           </p>
         </div>
       </Slab>
+
+      {hasOverallFeedback ? (
+        <TeacherCommentConversation
+          title="Trao đổi chung với thầy cô"
+          messages={overallComments}
+          viewer="student"
+          canReply
+          onReply={(message) =>
+            replyToTeacherComment(null, message).then(() => undefined)
+          }
+          className="mt-4"
+        />
+      ) : null}
 
       <div className="mt-5 flex gap-2 overflow-x-auto pb-1 no-scrollbar">
         {[
@@ -150,6 +175,11 @@ function HistoryContent() {
           filtered.map((attempt, i) => {
             const subject = SUBJECT_LIST.find((s) => s.id === attempt.subject);
             const when = formatDate(attempt.completedAt);
+            const attemptComments = messagesForAttempt(
+              teacherComments,
+              attempt.id,
+            );
+            const hasFeedback = hasStaffComment(attemptComments);
             return (
               <div
                 key={attempt.id}
@@ -192,6 +222,14 @@ function HistoryContent() {
                 </div>
 
                 <div className="flex items-center gap-1 md:justify-end">
+                  {hasFeedback ? (
+                    <Link
+                      href={`/quiz/${attempt.quizId}/result?attempt=${attempt.id}`}
+                      className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 text-[13px] font-extrabold text-emerald-800 hover:bg-emerald-100"
+                    >
+                      💬 Nhận xét
+                    </Link>
+                  ) : null}
                   {attempt.wrongQuestionIds.length > 0 ? (
                     <Link
                       href={`/quiz/${attempt.quizId}/result?attempt=${attempt.id}`}

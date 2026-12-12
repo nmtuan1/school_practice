@@ -1,8 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { Check, KeyRound, Plus, SquarePen, Users, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ChevronRight,
+  Check,
+  KeyRound,
+  Plus,
+  RefreshCw,
+  SquarePen,
+  Users,
+  X,
+} from "lucide-react";
 import { RequireUser } from "@/components/layout/require-user";
 import { AdminShell } from "@/components/layout/admin-shell";
 import { Button } from "@/components/ui/button";
@@ -11,9 +20,21 @@ import { Helper, SelectInput, TextInput } from "@/components/ui/field";
 import { Switch } from "@/components/ui/toggle";
 import { Avatar, Chip } from "@/components/ui/bits";
 import { AVATAR_OPTIONS } from "@/data/seed";
+import {
+  StudentAnalyticsCharts,
+  type StudentAnalyticsDatum,
+} from "@/components/admin/student-analytics-charts";
 import { useToast } from "@/lib/toast";
 import { useApp } from "@/lib/store";
+import { buildClassRankings } from "@/lib/student-rankings";
 import { ALL_GRADES, SUBJECT_LIST } from "@/lib/subjects";
+
+interface StudentActivityRecord {
+  userId: string;
+  attemptsCount: number;
+  completedQuizzesCount: number;
+  accuracyPct: number | null;
+}
 
 function AdminSettingsContent() {
   const {
@@ -27,6 +48,12 @@ function AdminSettingsContent() {
   const { showToast } = useToast();
 
   const [studentFormOpen, setStudentFormOpen] = useState(false);
+  const [studentActivity, setStudentActivity] = useState<
+    StudentActivityRecord[]
+  >([]);
+  const [chartClassFilter, setChartClassFilter] = useState("all");
+  const [progressLoading, setProgressLoading] = useState(true);
+  const [progressError, setProgressError] = useState<string | null>(null);
   const [form, setForm] = useState({
     fullName: "",
     username: "",
@@ -40,6 +67,93 @@ function AdminSettingsContent() {
     () => users.filter((u) => u.role === "student"),
     [users],
   );
+  const classRankings = useMemo(() => buildClassRankings(students), [students]);
+  const classOptions = useMemo(() => {
+    const classes = new Map<string, { grade: number; className: string }>();
+    for (const student of students) {
+      const classKey = `${student.grade}:${student.className}`;
+      classes.set(classKey, {
+        grade: student.grade,
+        className: student.className,
+      });
+    }
+    return [
+      { value: "all", label: "Tất cả khối/lớp" },
+      ...[...classes.entries()]
+        .sort(
+          ([, first], [, second]) =>
+            first.grade - second.grade ||
+            first.className.localeCompare(second.className, "vi"),
+        )
+        .map(([value, studentClass]) => ({
+          value,
+          label: `Khối ${studentClass.grade} · Lớp ${studentClass.className}`,
+        })),
+    ];
+  }, [students]);
+  const activityByStudent = useMemo(
+    () => new Map(studentActivity.map((activity) => [activity.userId, activity])),
+    [studentActivity],
+  );
+  const chartStudents = useMemo<StudentAnalyticsDatum[]>(
+    () =>
+      students
+        .filter(
+          (student) =>
+            chartClassFilter === "all" ||
+            `${student.grade}:${student.className}` === chartClassFilter,
+        )
+        .map((student) => {
+          const activity = activityByStudent.get(student.id);
+          return {
+            id: student.id,
+            fullName: student.fullName,
+            grade: student.grade,
+            className: student.className,
+            attemptsCount: activity?.attemptsCount ?? 0,
+            completedQuizzesCount: activity?.completedQuizzesCount ?? 0,
+            accuracyPct: activity?.accuracyPct ?? null,
+          };
+        }),
+    [students, chartClassFilter, activityByStudent],
+  );
+  const loadStudentProgress = useCallback(async () => {
+    setProgressLoading(true);
+    setProgressError(null);
+    try {
+      const response = await fetch("/api/admin/student-progress", {
+        credentials: "same-origin",
+      });
+      const payload = (await response.json().catch(() => null)) as
+        | {
+            activity?: StudentActivityRecord[];
+            error?: string;
+          }
+        | null;
+      if (!response.ok) {
+        throw new Error(payload?.error ?? "Không thể tải tiến độ học tập.");
+      }
+      if (
+        !payload ||
+        !Array.isArray(payload.activity)
+      ) {
+        throw new Error("Máy chủ trả về dữ liệu tiến độ không hợp lệ.");
+      }
+      setStudentActivity(payload.activity);
+    } catch (error) {
+      setProgressError(
+        error instanceof Error
+          ? error.message
+          : "Không thể tải tiến độ học tập.",
+      );
+    } finally {
+      setProgressLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadStudentProgress();
+  }, [loadStudentProgress]);
 
   const saveSettings = async (patch: Parameters<typeof updateSettings>[0]) => {
     try {
@@ -284,26 +398,67 @@ function AdminSettingsContent() {
               <p className="num text-[12px] font-bold text-ink/45">
                 {students.length} tài khoản
               </p>
+              <p className="mt-1 text-[12px] font-semibold text-ink/50">
+                Xếp hạng theo tổng sao trong từng khối và lớp.
+              </p>
+              <p className="text-[12px] font-semibold text-ink/50">
+                Click vào để nhận xét hoặc trao đổi với học sinh.
+              </p>
             </div>
           </div>
-          <Button
-            size="sm"
-            variant={studentFormOpen ? "ghost" : "ink"}
-            onClick={() => setStudentFormOpen((open) => !open)}
-          >
-            {studentFormOpen ? (
-              <>
-                <X size={16} strokeWidth={2.75} />
-                Đóng
-              </>
-            ) : (
-              <>
-                <Plus size={16} strokeWidth={3} />
-                Thêm học sinh
-              </>
-            )}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {progressError ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void loadStudentProgress()}
+                disabled={progressLoading}
+              >
+                <RefreshCw
+                  size={15}
+                  className={progressLoading ? "animate-spin" : ""}
+                  aria-hidden
+                />
+                Thử tải lại
+              </Button>
+            ) : null}
+            <Button
+              size="sm"
+              variant={studentFormOpen ? "ghost" : "ink"}
+              onClick={() => setStudentFormOpen((open) => !open)}
+            >
+              {studentFormOpen ? (
+                <>
+                  <X size={16} strokeWidth={2.75} />
+                  Đóng
+                </>
+              ) : (
+                <>
+                  <Plus size={16} strokeWidth={3} />
+                  Thêm học sinh
+                </>
+              )}
+            </Button>
+          </div>
         </div>
+
+        {progressError ? (
+          <p
+            role="alert"
+            className="mt-3 rounded-xl bg-err/8 px-3 py-2 text-[13px] font-bold text-err"
+          >
+            Không thể tải thống kê học tập: {progressError}
+          </p>
+        ) : null}
+
+        <StudentAnalyticsCharts
+          students={chartStudents}
+          classFilter={chartClassFilter}
+          classOptions={classOptions}
+          onClassFilterChange={setChartClassFilter}
+          loading={progressLoading}
+          error={progressError}
+        />
 
         {studentFormOpen ? (
           <form
@@ -368,77 +523,130 @@ function AdminSettingsContent() {
           </form>
         ) : null}
 
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[620px] border-collapse text-left">
-            <thead>
-              <tr className="text-[11.5px] font-extrabold tracking-wide text-ink/45 uppercase">
-                <th className="py-2 pr-3 font-extrabold">Học sinh</th>
-                <th className="py-2 pr-3 font-extrabold">Tên đăng nhập</th>
-                <th className="py-2 pr-3 font-extrabold">Lớp</th>
-                <th className="py-2 pr-3 font-extrabold">Sao</th>
-                <th className="py-2 pr-3 font-extrabold">Trạng thái</th>
-                <th className="py-2 text-right font-extrabold">Mật khẩu</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-ink/8 border-t border-ink/8">
-              {students.map((student) => (
-                <tr key={student.id} className="align-middle">
-                  <td className="py-2.5 pr-3">
-                    <span className="flex items-center gap-2.5">
-                      <Avatar emoji={student.avatarIcon} size={34} />
-                      <span className="text-[14px] font-extrabold">
-                        {student.fullName}
+        <div className="mt-3 space-y-2">
+          {students.map((student) => {
+            const rank = classRankings.get(student.id);
+            const activity = activityByStudent.get(student.id);
+            return (
+              <div
+                key={student.id}
+                className="rounded-2xl border border-ink/8 bg-white p-2.5 transition-[transform,border-color,box-shadow] hover:-translate-y-px hover:border-ink/20 hover:shadow-raised active:translate-y-0"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/admin/students/${encodeURIComponent(student.id)}`}
+                    className="flex min-w-[220px] flex-1 items-center gap-2.5 rounded-xl px-2 py-1.5 transition-[background,transform] hover:bg-sheet active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-ink"
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <Avatar emoji={student.avatarIcon} size={38} />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="block min-w-0 max-w-full truncate text-[14px] font-extrabold">
+                            {student.fullName}
+                          </span>
+                          <span className="shrink-0 whitespace-nowrap">
+                            {student.isActive ? (
+                              <Chip tone="good">Hoạt động</Chip>
+                            ) : (
+                              <Chip>Đang khoá</Chip>
+                            )}
+                          </span>
+                        </span>
+                        <span className="mt-0.5 flex flex-wrap gap-x-2 text-[11px] font-semibold text-ink/50">
+                          <span className="num min-w-0 max-w-full truncate">
+                            {student.username}
+                          </span>
+                          <span>
+                            Khối {student.grade} · Lớp {student.className}
+                          </span>
+                          <span className="num">
+                            Hạng {rank ? `${rank.rank}/${rank.classSize}` : "—"} · ⭐{" "}
+                            {student.totalStars}
+                          </span>
+                        </span>
                       </span>
+                      <ChevronRight
+                        size={18}
+                        className="shrink-0 text-ink/35"
+                        aria-hidden
+                      />
                     </span>
-                  </td>
-                  <td className="num py-2.5 pr-3 text-[13px] font-semibold text-ink/60">
-                    {student.username}
-                  </td>
-                  <td className="num py-2.5 pr-3 text-[13px] font-semibold text-ink/60">
-                    {student.className}
-                  </td>
-                  <td className="num py-2.5 pr-3 text-[13px] font-bold">
-                    ⭐ {student.totalStars}
-                  </td>
-                  <td className="py-2.5 pr-3">
-                    {student.isActive ? (
-                      <Chip tone="good">
-                        <Check size={12} strokeWidth={3} />
-                        Hoạt động
-                      </Chip>
-                    ) : (
-                      <Chip>Đang khoá</Chip>
-                    )}
-                  </td>
-                  <td className="py-2.5 text-right">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          const temp = await resetStudentPassword(student.id);
+                  </Link>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={async () => {
+                      try {
+                        const temp = await resetStudentPassword(student.id);
                         showToast(
                           `Đã cấp mật khẩu tạm cho ${student.fullName}: ${temp}`,
                           "success",
                         );
-                        } catch (error) {
-                          showToast(
-                            error instanceof Error
-                              ? error.message
-                              : "Không thể đặt lại mật khẩu.",
-                            "error",
-                          );
-                        }
-                      }}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-[12.5px] font-extrabold text-ink/70 transition-colors hover:bg-ink/5 hover:text-ink"
+                      } catch (error) {
+                        showToast(
+                          error instanceof Error
+                            ? error.message
+                            : "Không thể đặt lại mật khẩu.",
+                          "error",
+                        );
+                      }
+                    }}
+                    className="ml-auto h-10 shrink-0 px-3 text-[12px]"
+                  >
+                    <KeyRound size={14} strokeWidth={2.25} />
+                    Cấp lại mật khẩu
+                  </Button>
+                </div>
+                <Link
+                  href={`/admin/students/${encodeURIComponent(student.id)}`}
+                  className="mt-2 grid grid-cols-3 gap-2 rounded-xl transition-[background,transform] hover:bg-sheet active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-ink"
+                >
+                  {[
+                    {
+                      label: "Lượt làm",
+                      value: progressLoading
+                        ? "…"
+                        : progressError
+                          ? "—"
+                          : activity?.attemptsCount ?? 0,
+                    },
+                    {
+                      label: "Đề đã làm",
+                      value: progressLoading
+                        ? "…"
+                        : progressError
+                          ? "—"
+                          : activity?.completedQuizzesCount ?? 0,
+                    },
+                    {
+                      label: "Tỉ lệ đúng",
+                      value: progressLoading
+                        ? "…"
+                        : progressError
+                          ? "—"
+                          : activity?.accuracyPct === null ||
+                              activity?.accuracyPct === undefined
+                            ? "0%"
+                            : `${activity.accuracyPct}%`,
+                    },
+                  ].map((metric) => (
+                    <div
+                      key={metric.label}
+                      className="min-w-0 rounded-xl border border-ink/8 bg-sheet px-2.5 py-2"
                     >
-                      <KeyRound size={14} strokeWidth={2.25} />
-                      Cấp lại
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                      <p className="truncate text-[10.5px] font-bold text-ink/50">
+                        {metric.label}
+                      </p>
+                      <p className="num mt-0.5 truncate text-[14px] font-black text-ink">
+                        {metric.value}
+                      </p>
+                    </div>
+                  ))}
+                </Link>
+              </div>
+            );
+          })}
         </div>
       </Slab>
     </AdminShell>

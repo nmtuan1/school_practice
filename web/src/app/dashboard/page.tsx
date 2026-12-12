@@ -8,7 +8,9 @@ import { RequireUser } from "@/components/layout/require-user";
 import { StudentShell } from "@/components/layout/student-shell";
 import { EmojiMedallion, ProgressBar, StarTab } from "@/components/ui/bits";
 import { Sheet } from "@/components/ui/card";
+import { TeacherCommentConversation } from "@/components/student/teacher-comment-conversation";
 import { buildAllProgress, formatDate } from "@/lib/scoring";
+import { hasStaffComment } from "@/lib/student-comments";
 import { useApp } from "@/lib/store";
 import { SUBJECT_LIST, type SubjectMeta } from "@/lib/subjects";
 
@@ -66,7 +68,14 @@ function SubjectPreview({ subject }: { subject: SubjectMeta }) {
 }
 
 function DashboardContent() {
-  const { currentUser, quizzes, attempts, settings } = useApp();
+  const {
+    currentUser,
+    quizzes,
+    attempts,
+    settings,
+    teacherComments,
+    replyToTeacherComment,
+  } = useApp();
   const progress = useMemo(
     () =>
       currentUser
@@ -86,6 +95,18 @@ function DashboardContent() {
         (q) => q.subject === s.id && q.grade === 1 && q.isPublished,
       ).length,
     0,
+  );
+  const overallComments = teacherComments.filter(
+    (comment) => comment.attemptId === null,
+  );
+  const attemptsWithFeedback = new Set(
+    teacherComments
+      .filter(
+        (comment) =>
+          comment.attemptId !== null &&
+          (comment.authorRole === "admin" || comment.authorRole === "teacher"),
+      )
+      .map((comment) => comment.attemptId),
   );
 
   return (
@@ -108,6 +129,19 @@ function DashboardContent() {
           Các khối lớp khác sẽ sớm ra mắt.
         </span>
       </div>
+
+      {hasStaffComment(overallComments) ? (
+        <TeacherCommentConversation
+          title="Trao đổi chung với thầy cô"
+          messages={overallComments}
+          viewer="student"
+          canReply
+          onReply={(message) =>
+            replyToTeacherComment(null, message).then(() => undefined)
+          }
+          className="mt-4"
+        />
+      ) : null}
 
       <div className="mt-7 mb-3.5 flex flex-col items-start gap-1 md:flex-row md:items-end md:justify-between md:gap-4">
         <h2 className="text-[22px] font-black md:text-[26px]">Các môn của Lớp 1</h2>
@@ -143,6 +177,12 @@ function DashboardContent() {
             const total = stat?.totalQuizzesCount ?? 0;
             const weak = stat?.weakQuestionIds.length ?? 0;
             const pct = total === 0 ? 0 : Math.round((completed / total) * 100);
+            const feedbackCount = attempts.filter(
+              (attempt) =>
+                attempt.userId === currentUser?.id &&
+                attempt.subject === subject.id &&
+                attemptsWithFeedback.has(attempt.id),
+            ).length;
 
             return (
               <Link
@@ -195,6 +235,11 @@ function DashboardContent() {
                         : "Chưa làm bài nào"}
                     </span>
                   )}
+                  {feedbackCount > 0 ? (
+                    <span className="inline-flex items-center gap-1 text-[12px] font-extrabold text-[#176b42]">
+                      💬 {feedbackCount} lượt có nhận xét
+                    </span>
+                  ) : null}
                   <span className="ml-auto inline-flex items-center gap-1 text-[14px] font-extrabold whitespace-nowrap">
                     Vào học
                     <ChevronRight size={16} strokeWidth={2.5} aria-hidden />

@@ -113,7 +113,28 @@ CREATE INDEX IF NOT EXISTS idx_progress_user_grade
   ON public.user_subject_progress (user_id, grade);
 
 -- ============================================================================
--- TABLE 5: app_settings (Cấu hình hệ thống do Admin quản lý)
+-- TABLE 5: student_comment_messages (Trao đổi nhận xét giữa giáo viên và học sinh)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.student_comment_messages (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  student_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  attempt_id UUID REFERENCES public.quiz_attempts(id) ON DELETE CASCADE,
+  author_id UUID REFERENCES public.users(id) ON DELETE SET NULL,
+  author_role TEXT NOT NULL CHECK (author_role IN ('student', 'admin', 'teacher')),
+  message TEXT NOT NULL CHECK (char_length(btrim(message)) BETWEEN 1 AND 2000),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_student_comment_messages_thread
+  ON public.student_comment_messages (student_id, attempt_id, created_at);
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+  ON public.student_comment_messages
+  TO service_role;
+ALTER TABLE public.student_comment_messages ENABLE ROW LEVEL SECURITY;
+
+-- ============================================================================
+-- TABLE 6: app_settings (Cấu hình hệ thống do Admin quản lý)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.app_settings (
   key TEXT PRIMARY KEY,
@@ -325,6 +346,7 @@ ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.quizzes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.quiz_attempts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_subject_progress ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.student_comment_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;
 
 -- The API uses the Supabase secret key (service_role). RLS bypass does not

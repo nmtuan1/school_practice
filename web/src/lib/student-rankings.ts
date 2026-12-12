@@ -1,0 +1,40 @@
+interface StudentForRanking {
+  id: string;
+  grade: number;
+  className: string;
+  totalStars: number;
+}
+
+export interface ClassRank {
+  rank: number;
+  classSize: number;
+}
+
+export function buildClassRankings(
+  students: StudentForRanking[],
+): Map<string, ClassRank> {
+  const classes = new Map<string, StudentForRanking[]>();
+
+  for (const student of students) {
+    const classKey = `${student.grade}:${student.className.trim().toUpperCase()}`;
+    const classmates = classes.get(classKey) ?? [];
+    classmates.push(student);
+    classes.set(classKey, classmates);
+  }
+
+  const rankings = new Map<string, ClassRank>();
+  for (const classmates of classes.values()) {
+    for (const student of classmates) {
+      rankings.set(student.id, {
+        rank:
+          1 +
+          classmates.filter(
+            (classmate) => classmate.totalStars > student.totalStars,
+          ).length,
+        classSize: classmates.length,
+      });
+    }
+  }
+
+  return rankings;
+}

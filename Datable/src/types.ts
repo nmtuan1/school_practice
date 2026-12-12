@@ -85,6 +85,15 @@ export interface User {
   createdAt: string;
 }
 
+export interface TeacherCommentMessage {
+  id: string;
+  studentId: string;
+  attemptId: string | null;
+  authorRole: UserRole;
+  message: string;
+  createdAt: string;
+}
+
 /** quizzes table */
 export interface Quiz {
   id: string;

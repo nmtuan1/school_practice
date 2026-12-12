@@ -3,7 +3,14 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { ArrowLeft, ChevronRight, Download, Play, Target } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronRight,
+  Download,
+  MessageCircle,
+  Play,
+  Target,
+} from "lucide-react";
 import { RequireUser } from "@/components/layout/require-user";
 import { StudentShell } from "@/components/layout/student-shell";
 import { Button } from "@/components/ui/button";
@@ -17,13 +24,14 @@ import {
 } from "@/lib/scoring";
 import { useApp } from "@/lib/store";
 import { useToast } from "@/lib/toast";
+import { hasStaffComment, messagesForAttempt } from "@/lib/student-comments";
 import { getSubject } from "@/lib/subjects";
 import { isStaffRole } from "@/lib/types";
 
 function SubjectContent() {
   const params = useParams<{ subject: string }>();
   const subject = getSubject(params.subject);
-  const { currentUser, quizzes, attempts, settings } = useApp();
+  const { currentUser, quizzes, attempts, settings, teacherComments } = useApp();
   const { showToast } = useToast();
   const [exportingQuizId, setExportingQuizId] = useState<string | null>(null);
 
@@ -41,6 +49,17 @@ function SubjectContent() {
           )
         : [],
     [attempts, currentUser, subject],
+  );
+  const attemptsWithFeedback = useMemo(
+    () =>
+      new Set(
+        subjectAttempts
+          .filter((attempt) =>
+            hasStaffComment(messagesForAttempt(teacherComments, attempt.id)),
+          )
+          .map((attempt) => attempt.id),
+      ),
+    [subjectAttempts, teacherComments],
   );
 
   if (!subject) {
@@ -231,6 +250,9 @@ function SubjectContent() {
               0,
             );
             const done = quizAttempts.length > 0;
+            const commentedAttempts = quizAttempts.filter((attempt) =>
+              attemptsWithFeedback.has(attempt.id),
+            );
 
             return (
               <div
@@ -265,6 +287,30 @@ function SubjectContent() {
                       <Chip tone="good">{isEnglishPractice ? "New" : "Đề mới"}</Chip>
                     ) : null}
                   </div>
+                  {commentedAttempts.length > 0 ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <Chip tone="good">
+                        <MessageCircle size={13} strokeWidth={2.5} aria-hidden />
+                        {isEnglishPractice
+                          ? `${commentedAttempts.length} feedback`
+                          : `${commentedAttempts.length} lượt có nhận xét`}
+                      </Chip>
+                      {commentedAttempts.map((attempt) => {
+                        const completedAt = formatDate(attempt.completedAt);
+                        return (
+                          <Link
+                            key={attempt.id}
+                            href={`/quiz/${quiz.id}/result?attempt=${attempt.id}`}
+                            className="inline-flex h-9 items-center gap-1 rounded-lg bg-emerald-50 px-2.5 text-[12px] font-extrabold text-emerald-800 hover:bg-emerald-100"
+                          >
+                            {isEnglishPractice
+                              ? `Feedback · ${completedAt.date}`
+                              : `Xem nhận xét · ${completedAt.date}`}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  ) : null}
                 </div>
 
                 <div className="flex gap-2 md:shrink-0">
