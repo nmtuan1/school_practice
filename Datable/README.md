@@ -1,0 +1,53 @@
+# Datable — Supabase và dữ liệu
+
+- `DB_schema.sql`: bảng, index, RLS, trigger và hàm ghi kết quả theo transaction.
+- `src/types.ts`: kiểu dữ liệu dùng chung giữa giao diện và backend.
+- `src/defaults.ts`: cấu hình mặc định.
+- `src/mockQuizzes.ts`: 14 bộ đề mẫu Lớp 1 được dùng bởi seed script.
+
+## Khởi tạo
+
+1. Tạo project Supabase.
+2. Chạy toàn bộ [`DB_schema.sql`](./DB_schema.sql) trong Supabase SQL Editor.
+3. Tạo tài khoản quản trị đầu tiên (thay mật khẩu mẫu trước khi chạy):
+
+   ```sql
+   INSERT INTO public.users
+     (username, password_hash, full_name, avatar_icon, grade, class_name, role)
+   VALUES
+     ('isp_admin',
+      crypt('THAY_BANG_MAT_KHAU_MẠNH', gen_salt('bf', 12)),
+      'Quản trị viên', '🧑‍🏫', 1, '1A', 'admin')
+   ON CONFLICT (username) DO NOTHING;
+   ```
+
+4. Cấu hình `Backend/.env.local` theo `Backend/.env.example`.
+5. Từ thư mục `Backend`, chạy `npm run db:seed` để nạp đề mẫu. Lệnh có thể
+   chạy lại; đề/cài đặt đã tồn tại sẽ không bị ghi đè.
+
+## Cấp quyền giáo viên
+
+Role `teacher` có cùng quyền quản trị như `admin`. Sau khi cập nhật ứng dụng,
+chạy phần SQL sau trong Supabase để cho phép role này và gán role cho tài khoản
+cần cấp quyền:
+
+```sql
+ALTER TABLE public.users DROP CONSTRAINT IF EXISTS users_role_check;
+ALTER TABLE public.users
+  ADD CONSTRAINT users_role_check CHECK (role IN ('student', 'admin', 'teacher'));
+
+UPDATE public.users
+SET role = 'teacher'
+WHERE username = 'TEN_DANG_NHAP';
+```
+
+Thay `TEN_DANG_NHAP` bằng username thực tế của tài khoản giáo viên.
+
+Nếu Backend báo `permission denied for table users`, chạy các lệnh sau trong
+Supabase SQL Editor để cấp quyền cho API server (không cấp quyền cho browser):
+
+```sql
+GRANT USAGE ON SCHEMA public TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;
+```

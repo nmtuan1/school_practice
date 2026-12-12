@@ -1,0 +1,31 @@
+{
+  "name": "hoc-vui-backend",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --turbopack -p 3001",
+    "build": "next build --turbopack",
+    "start": "next start -p 3001",
+    "lint": "eslint",
+    "db:seed": "tsx scripts/seed-quizzes.ts"
+  },
+  "dependencies": {
+    "@next/env": "15.5.29",
+    "@hocvui/datatable": "file:../Datable",
+    "@supabase/supabase-js": "^2.120.0",
+    "bcryptjs": "^3.0.3",
+    "next": "15.5.29",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "15.5.29",
+    "tsx": "^4.23.15",
+    "typescript": "^5"
+  }
+}

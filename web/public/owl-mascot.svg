@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
+  <!-- Wide, flat perching feet -->
+  <g id="feet" fill="#FF9F1C" stroke="#011627" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M82 208 c-1 5 1 10 5 12 c4 2 8 0 10 -4 c3 4 8 4 11 0 c3 4 8 3 11 -1 c3 -4 2 -11 0 -15" />
+    <path d="M121 208 c-2 4 -3 11 0 15 c3 4 8 5 11 1 c3 4 8 4 11 0 c2 4 6 6 10 4 c4 -2 6 -7 5 -12" />
+  </g>
+
+  <!-- Main Body Silhouette with soft ear tufts -->
+  <path id="body-base" d="M68 56 C74 42 84 34 94 36 C105 38 111 46 120 46 C129 46 135 38 146 36 C156 34 166 42 172 56 C184 82 186 116 182 152 C178 184 162 208 120 208 C78 208 62 184 58 152 C54 116 56 82 68 56 Z" fill="#FF9F1C" stroke="#011627" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Subtle Inset Highlight on Head -->
+  <path d="M96 46 C104 48 112 52 120 52 C128 52 136 48 144 46" fill="none" stroke="#FEFDF9" stroke-width="3" stroke-linecap="round" opacity="0.45" />
+
+  <!-- Left Wing (Clean, rounded stubby shape) -->
+  <path id="left-wing" d="M57 114 C47 132 49 160 66 177 C73 162 76 138 72 116 C67 113 61 113 57 114 Z" fill="#FF9F1C" stroke="#011627" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Right Wing (Clean, rounded stubby shape matching left wing) -->
+  <path id="right-wing" d="M183 114 C193 132 191 160 174 177 C167 162 164 138 168 116 C173 113 179 113 183 114 Z" fill="#FF9F1C" stroke="#011627" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Cream Belly & Face Patch (Clean, empty cream interior) -->
+  <path id="belly-face-patch" d="M78 86 C78 68 94 62 108 72 C114 76 117 78 120 78 C123 78 126 76 132 72 C146 62 162 68 162 86 C162 102 154 116 154 136 C154 172 144 196 120 196 C96 196 86 172 86 136 C86 116 78 102 78 86 Z" fill="#FEFDF9" stroke="#011627" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Single tiny blue accent: rounded collar / chest band detail right under face patch level -->
+  <path id="collar-accent" d="M112 136 Q120 142 128 136" fill="none" stroke="#3B82F6" stroke-width="5" stroke-linecap="round" />
+
+  <!-- Eyes: Warm, attentive, large rounded rings -->
+  <!-- Left Eye -->
+  <g id="left-eye">
+    <ellipse cx="98" cy="100" rx="17" ry="18" fill="#FEFDF9" stroke="#011627" stroke-width="5" />
+    <circle cx="101" cy="100" r="10" fill="#011627" />
+    <circle cx="104" cy="97" r="3.5" fill="#FEFDF9" />
+  </g>
+
+  <!-- Right Eye -->
+  <g id="right-eye">
+    <ellipse cx="142" cy="100" rx="17" ry="18" fill="#FEFDF9" stroke="#011627" stroke-width="5" />
+    <circle cx="139" cy="100" r="10" fill="#011627" />
+    <circle cx="136" cy="97" r="3.5" fill="#FEFDF9" />
+  </g>
+
+  <!-- Small Cute Beak -->
+  <path id="beak" d="M115 106 C115 102 125 102 125 106 C125 114 121 122 120 122 C119 122 115 114 115 106 Z" fill="#FF9F1C" stroke="#011627" stroke-width="4.5" stroke-linejoin="round" />
+</svg>

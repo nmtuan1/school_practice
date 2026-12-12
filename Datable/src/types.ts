@@ -1,0 +1,155 @@
+/**
+ * Types mirror the Supabase PostgreSQL schema in ../DB_schema.sql so the same
+ * mock objects can be swapped for real rows without reshaping the UI.
+ */
+
+export const SUBJECT_CODES = ["toan", "tieng-viet", "tieng-anh", "ai-digital"] as const;
+export type SubjectId = (typeof SUBJECT_CODES)[number];
+
+export type QuestionType =
+  | "multiple_choice"
+  | "true_false"
+  | "fill_blank"
+  | "matching";
+export type KeypadType = "number" | "letter";
+export type SpeechLang = "vi-VN" | "en-US";
+export type UserRole = "student" | "admin" | "teacher";
+
+export function isStaffRole(
+  role: UserRole | null | undefined,
+): role is "admin" | "teacher" {
+  return role === "admin" || role === "teacher";
+}
+
+interface QuestionBase {
+  id: string;
+  type: QuestionType;
+  prompt: string;
+  /** Emoji / visual stage shown above the answers, e.g. "🍎🍎🍎 + 🍎🍎🍎🍎 = ?" */
+  stage?: string;
+  imageUrl?: string;
+  hint?: string;
+  explanation: string;
+  speechLang?: SpeechLang;
+}
+
+export interface MultipleChoiceQuestion extends QuestionBase {
+  type: "multiple_choice";
+  options: { id: string; label: string }[];
+  correctOptionId: string;
+}
+
+export interface TrueFalseQuestion extends QuestionBase {
+  type: "true_false";
+  correct: boolean;
+}
+
+export interface FillBlankQuestion extends QuestionBase {
+  type: "fill_blank";
+  correctAnswer: string;
+  keypad: KeypadType;
+  wordBank?: string[];
+}
+
+export interface MatchingPair {
+  left: string;
+  right: string;
+  sentence?: string;
+}
+
+export interface MatchingQuestion extends QuestionBase {
+  type: "matching";
+  pairs: MatchingPair[];
+  subType?: string;
+}
+
+export type Question =
+  | MultipleChoiceQuestion
+  | TrueFalseQuestion
+  | FillBlankQuestion
+  | MatchingQuestion;
+
+/** users table */
+export interface User {
+  id: string;
+  username: string;
+  fullName: string;
+  avatarIcon: string;
+  grade: number;
+  className: string;
+  role: UserRole;
+  totalStars: number;
+  isActive: boolean;
+  mustChangePassword: boolean;
+  lastLoginAt?: string;
+  createdAt: string;
+}
+
+/** quizzes table */
+export interface Quiz {
+  id: string;
+  grade: number;
+  subject: SubjectId;
+  topic: string;
+  title: string;
+  description?: string;
+  questions: Question[];
+  questionCount: number;
+  sortOrder: number;
+  isPublished: boolean;
+  createdBy?: string;
+  createdAt: string;
+}
+
+/** quiz_attempts table */
+export interface QuizAttempt {
+  id: string;
+  userId: string;
+  quizId: string;
+  grade: number;
+  subject: SubjectId;
+  score: number;
+  totalQuestions: number;
+  accuracyPct: number;
+  starsEarned: number;
+  durationSeconds: number;
+  wrongQuestionIds: string[];
+  answersSnapshot?: Record<string, string>;
+  completedAt: string;
+}
+
+/** user_subject_progress table (derived in the mock layer) */
+export interface SubjectProgress {
+  userId: string;
+  grade: number;
+  subject: SubjectId;
+  attemptsCount: number;
+  completedQuizzesCount: number;
+  totalQuizzesCount: number;
+  bestAccuracyPct: number;
+  starsEarned: number;
+  weakQuestionIds: string[];
+  lastPracticedAt?: string;
+}
+
+/** app_settings table */
+export interface QuizPlayerConfig {
+  showTimer: boolean;
+  allowHint: boolean;
+  enableTts: boolean;
+  minPasswordLength: number;
+}
+
+export interface AppSettings {
+  enabledGrades: number[];
+  grade1Subjects: Record<SubjectId, boolean>;
+  quizPlayer: QuizPlayerConfig;
+}
+
+export type AnswerValue = string | boolean;
+
+export interface QuestionResult {
+  questionId: string;
+  correct: boolean;
+  answerLabel: string;
+}

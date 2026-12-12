@@ -1,0 +1,219 @@
+"use client";
+
+import Link from "next/link";
+import Image from "next/image";
+import { useMemo } from "react";
+import { ChevronRight, Clock, Flag, Lock } from "lucide-react";
+import { RequireUser } from "@/components/layout/require-user";
+import { StudentShell } from "@/components/layout/student-shell";
+import { EmojiMedallion, ProgressBar, StarTab } from "@/components/ui/bits";
+import { Sheet } from "@/components/ui/card";
+import { buildAllProgress, formatDate } from "@/lib/scoring";
+import { useApp } from "@/lib/store";
+import { SUBJECT_LIST, type SubjectMeta } from "@/lib/subjects";
+
+function SubjectPreview({ subject }: { subject: SubjectMeta }) {
+  switch (subject.id) {
+    case "toan":
+      return (
+        <span className="num text-[24px] font-bold tracking-[0.03em]">
+          3 + 4 ={" "}
+          <b className="font-bold" style={{ color: subject.color }}>
+            ?
+          </b>
+        </span>
+      );
+    case "tieng-viet":
+      return (
+        <>
+          {["a", "ă", "â"].map((letter) => (
+            <span
+              key={letter}
+              className="grid size-[34px] place-items-center rounded-[9px] border border-ink/8 bg-white text-[18px] font-black"
+            >
+              {letter}
+            </span>
+          ))}
+          <span className="truncate text-[12.5px] font-bold text-ink/70">
+            Âm và vần tuần 12
+          </span>
+        </>
+      );
+    case "tieng-anh":
+      return (
+        <>
+          <span className="num flex items-center gap-2 text-[21px] font-semibold tracking-[0.06em]">
+            cat <span className="text-[22px]">🐱</span>
+          </span>
+          <span className="truncate text-[12.5px] font-bold text-ink/70">
+            Animals &amp; colours
+          </span>
+        </>
+      );
+    case "ai-digital":
+      return (
+        <>
+          <span className="relative grid h-9 w-[60px] place-items-center rounded-lg border-2 border-ink bg-white">
+            <Lock size={15} strokeWidth={2.5} aria-hidden />
+            <span className="absolute -bottom-[5px] left-1/2 h-0.5 w-[22px] -translate-x-1/2 rounded-sm bg-ink" />
+          </span>
+          <span className="truncate text-[12.5px] font-bold text-ink/70">
+            Mật khẩu và người lạ
+          </span>
+        </>
+      );
+  }
+}
+
+function DashboardContent() {
+  const { currentUser, quizzes, attempts, settings } = useApp();
+  const progress = useMemo(
+    () =>
+      currentUser
+        ? buildAllProgress(currentUser.id, currentUser.grade, quizzes, attempts)
+        : [],
+    [currentUser, quizzes, attempts],
+  );
+
+  const grade1Open = settings.enabledGrades.includes(1);
+  const visibleSubjects = SUBJECT_LIST.filter(
+    (s) => settings.grade1Subjects[s.id],
+  );
+  const totalQuizCount = visibleSubjects.reduce(
+    (sum, s) =>
+      sum +
+      quizzes.filter(
+        (q) => q.subject === s.id && q.grade === 1 && q.isPublished,
+      ).length,
+    0,
+  );
+
+  return (
+    <StudentShell>
+      <div className="flex flex-wrap items-center gap-2.5 rounded-[20px] bg-sheet px-3.5 py-3 md:gap-5 md:px-5 md:py-3.5">
+        <span className="text-[12.5px] font-extrabold text-ink/55">
+          Khối đang mở
+        </span>
+        {grade1Open ? (
+          <span className="flex h-[52px] w-[86px] flex-col items-center justify-center rounded-control border-[1.5px] border-[#2563eb] bg-toan text-[15px] font-extrabold text-ink shadow-[0_4px_0_#2563eb]">
+            Lớp 1
+            <span className="text-[10px] text-ink/75">Đang học</span>
+          </span>
+        ) : (
+          <span className="text-[13px] font-bold text-ink/60">
+            Lớp 1 đang tạm đóng
+          </span>
+        )}
+        <span className="text-[12.5px] font-semibold text-ink/50">
+          Các khối lớp khác sẽ sớm ra mắt.
+        </span>
+      </div>
+
+      <div className="mt-7 mb-3.5 flex flex-col items-start gap-1 md:flex-row md:items-end md:justify-between md:gap-4">
+        <h2 className="text-[22px] font-black md:text-[26px]">Các môn của Lớp 1</h2>
+        <span className="num text-[13px] font-semibold text-ink/55 md:text-[13.5px]">
+          {visibleSubjects.length} môn · {totalQuizCount} bài luyện tập
+        </span>
+      </div>
+
+      {visibleSubjects.length === 0 || !grade1Open ? (
+        <Sheet className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+          <Image
+            src="/owl-mascot.svg"
+            alt=""
+            width={72}
+            height={72}
+            unoptimized
+            className="size-[72px]"
+          />
+          <p className="text-[17px] font-extrabold">
+            {!grade1Open ? "Lớp 1 đang tạm đóng" : "Chưa có môn nào được mở"}
+          </p>
+          <p className="text-[14px] font-semibold text-ink/60">
+            {!grade1Open
+              ? "Thầy cô đã tạm đóng khối này trong phần cài đặt."
+              : "Thầy cô cần bật môn học trong phần cài đặt."}
+          </p>
+        </Sheet>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6">
+          {visibleSubjects.map((subject) => {
+            const stat = progress.find((p) => p.subject === subject.id);
+            const completed = stat?.completedQuizzesCount ?? 0;
+            const total = stat?.totalQuizzesCount ?? 0;
+            const weak = stat?.weakQuestionIds.length ?? 0;
+            const pct = total === 0 ? 0 : Math.round((completed / total) * 100);
+
+            return (
+              <Link
+                key={subject.id}
+                href={`/subjects/${subject.id}`}
+                className="relative block rounded-card border border-ink/8 bg-white px-4.5 pt-5 pb-4 shadow-lift transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-raised md:px-6 md:pt-[22px] md:pb-[18px]"
+              >
+                <StarTab
+                  count={stat?.starsEarned ?? 0}
+                  className="absolute -top-3 right-5"
+                />
+                <div className="flex items-start gap-3.5">
+                  <EmojiMedallion emoji={subject.emoji} tint={subject.tint} />
+                  <div className="min-w-0">
+                    <h3 className="text-[21px] leading-tight font-black md:text-[24px]">
+                      {subject.name}
+                    </h3>
+                    <p className="mt-1 text-[13.5px] font-bold text-ink/55">
+                      Học kỳ 1 · Lớp 1
+                    </p>
+                  </div>
+                </div>
+
+                <Sheet className="mt-3.5 flex h-[58px] items-center gap-2.5 overflow-hidden px-3.5">
+                  <SubjectPreview subject={subject} />
+                </Sheet>
+
+                <div className="mt-3.5 flex items-center gap-3">
+                  <ProgressBar
+                    value={pct}
+                    color={subject.color}
+                    className="flex-1"
+                  />
+                  <span className="num shrink-0 text-[12.5px] font-semibold text-ink/70">
+                    {completed}/{total} bài
+                  </span>
+                </div>
+
+                <div className="mt-3.5 flex items-center gap-2.5 border-t border-dashed border-ink/8 pt-3.5">
+                  {weak > 0 ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#fff3df] px-2.5 py-1.5 text-[12px] font-extrabold whitespace-nowrap text-[#7a4708]">
+                      <Flag size={12} strokeWidth={2.5} aria-hidden />
+                      Ôn {weak} câu hay sai
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 text-[12.5px] font-bold whitespace-nowrap text-ink/55">
+                      <Clock size={13} strokeWidth={2.25} aria-hidden />
+                      {stat?.lastPracticedAt
+                        ? `Học lần cuối ${formatDate(stat.lastPracticedAt).date}`
+                        : "Chưa làm bài nào"}
+                    </span>
+                  )}
+                  <span className="ml-auto inline-flex items-center gap-1 text-[14px] font-extrabold whitespace-nowrap">
+                    Vào học
+                    <ChevronRight size={16} strokeWidth={2.5} aria-hidden />
+                  </span>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+
+    </StudentShell>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <RequireUser role="student" allowStaff>
+      <DashboardContent />
+    </RequireUser>
+  );
+}

@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Next.js build output
+.next/
+out/
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+
+# Local build and tool output
+dist/
+build/
+coverage/
+.vercel/
+*.tsbuildinfo
+*.log
+
+# Operating system and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

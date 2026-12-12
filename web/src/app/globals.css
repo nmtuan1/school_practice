@@ -1,0 +1,125 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #011627;
+  --color-page: #f8fafc;
+  --color-sheet: #fefdf9;
+
+  --color-star: #ff9f1c;
+  --color-star-edge: #d97d00;
+  --color-ok: #14aa99;
+  --color-ok-soft: #effaf7;
+  --color-err: #ea3449;
+  --color-warn-soft: #fff8ec;
+
+  --color-toan: #3b82f6;
+  --color-tiengviet: #f97316;
+  --color-tienganh: #8b5cf6;
+  --color-aidigital: #10b981;
+
+  --radius-card: 24px;
+  --radius-control: 14px;
+
+  --shadow-lift: 0 1px 0 rgba(1, 22, 39, 0.04), 0 16px 34px -24px rgba(1, 22, 39, 0.32);
+  --shadow-raised: 0 1px 0 rgba(1, 22, 39, 0.04), 0 22px 44px -26px rgba(1, 22, 39, 0.4);
+  --shadow-edge: 0 3px 0 rgba(1, 22, 39, 0.08);
+}
+
+@theme inline {
+  --font-sans: var(--font-nunito);
+  --font-num: var(--font-cabin);
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-page font-sans text-ink antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
+  }
+
+  ::selection {
+    background: #ffe3b8;
+  }
+
+  :focus-visible {
+    outline: 3px solid rgba(59, 130, 246, 0.45);
+    outline-offset: 2px;
+  }
+}
+
+@utility num {
+  font-family: var(--font-cabin);
+  font-variant-numeric: tabular-nums;
+}
+
+@utility tab-notch {
+  clip-path: polygon(
+    8px 0,
+    100% 0,
+    100% calc(100% - 8px),
+    calc(100% - 8px) 100%,
+    0 100%,
+    0 8px
+  );
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility animate-pop-in {
+  animation: pop-in 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+@utility animate-shake {
+  animation: shake 0.4s ease both;
+}
+
+@keyframes pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-3px);
+  }
+  45% {
+    transform: translateX(3px);
+  }
+  70% {
+    transform: translateX(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pop-in,
+  .animate-shake {
+    animation: none;
+  }
+}
