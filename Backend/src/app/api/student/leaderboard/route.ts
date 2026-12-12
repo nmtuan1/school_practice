@@ -9,6 +9,7 @@ import {
   type LeaderboardStudentRow,
 } from "@/lib/server/student-leaderboards";
 import { getSupabase } from "@/lib/server/supabase";
+import { isStaffRole } from "@/lib/types";
 
 const PAGE_SIZE = 1000;
 
@@ -85,8 +86,11 @@ async function loadAttempts(
 export async function GET() {
   try {
     const user = await currentUser();
-    if (user.role !== "student") {
-      throw new ApiError("Chỉ học sinh mới xem được bảng vinh danh lớp.", 403);
+    if (user.role !== "student" && !isStaffRole(user.role)) {
+      throw new ApiError(
+        "Chỉ học sinh và nhân viên nhà trường mới xem được bảng vinh danh lớp.",
+        403,
+      );
     }
 
     const classmates = await loadClassmates(user.grade, user.className);

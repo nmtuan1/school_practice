@@ -15,6 +15,7 @@ import { buildAllProgress, formatDate, weightedAccuracy } from "@/lib/scoring";
 import { hasStaffComment } from "@/lib/student-comments";
 import { useApp } from "@/lib/store";
 import { SUBJECT_LIST, type SubjectMeta } from "@/lib/subjects";
+import { isStaffRole } from "@/lib/types";
 
 function SubjectPreview({ subject }: { subject: SubjectMeta }) {
   switch (subject.id) {
@@ -148,7 +149,7 @@ function DashboardContent() {
         studySeconds={achievementStats.studySeconds}
       />
 
-      {currentUser?.role === "student" ? <ClassLeaderboards /> : null}
+      <ClassLeaderboards />
 
       <div className="flex flex-wrap items-center gap-2.5 rounded-[20px] bg-sheet px-3.5 py-3 md:gap-5 md:px-5 md:py-3.5">
         <span className="text-[12.5px] font-extrabold text-ink/55">
@@ -169,14 +170,19 @@ function DashboardContent() {
         </span>
       </div>
 
-      {hasStaffComment(overallComments) ? (
+      {hasStaffComment(overallComments) || isStaffRole(currentUser?.role) ? (
         <TeacherCommentConversation
           title="Trao đổi chung với thầy cô"
           messages={overallComments}
           viewer="student"
-          canReply
+          canReply={currentUser?.role === "student"}
           onReply={(message) =>
             replyToTeacherComment(null, message).then(() => undefined)
+          }
+          emptyMessage={
+            isStaffRole(currentUser?.role)
+              ? "Nhận xét cá nhân chỉ hiển thị khi đăng nhập bằng tài khoản học sinh tương ứng."
+              : undefined
           }
           className="mt-4"
         />

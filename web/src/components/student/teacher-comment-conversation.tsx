@@ -15,6 +15,7 @@ export function TeacherCommentConversation({
   viewer,
   canReply,
   onReply,
+  emptyMessage = "Chưa có trao đổi. Gửi nhận xét đầu tiên để bắt đầu.",
   className = "",
 }: {
   title: string;
@@ -22,6 +23,7 @@ export function TeacherCommentConversation({
   viewer: "student" | "staff";
   canReply: boolean;
   onReply: (message: string) => Promise<void>;
+  emptyMessage?: string;
   className?: string;
 }) {
   const [draft, setDraft] = useState("");
@@ -101,7 +103,7 @@ export function TeacherCommentConversation({
         </div>
       ) : (
         <p className="mt-2 text-[12px] font-semibold text-ink/50">
-          Chưa có trao đổi. Gửi nhận xét đầu tiên để bắt đầu.
+          {emptyMessage}
         </p>
       )}
 
