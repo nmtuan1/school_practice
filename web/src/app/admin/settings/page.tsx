@@ -26,6 +26,7 @@ import {
 } from "@/components/admin/student-analytics-charts";
 import { useToast } from "@/lib/toast";
 import { useApp } from "@/lib/store";
+import { formatLastLogin } from "@/lib/format-last-login";
 import {
   buildClassRankings,
   sortStudentsByClassRank,
@@ -579,31 +580,36 @@ function AdminSettingsContent() {
                       />
                     </span>
                   </Link>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={async () => {
-                      try {
-                        const temp = await resetStudentPassword(student.id);
-                        showToast(
-                          `Đã cấp mật khẩu tạm cho ${student.fullName}: ${temp}`,
-                          "success",
-                        );
-                      } catch (error) {
-                        showToast(
-                          error instanceof Error
-                            ? error.message
-                            : "Không thể đặt lại mật khẩu.",
-                          "error",
-                        );
-                      }
-                    }}
-                    className="ml-auto h-10 shrink-0 px-3 text-[12px]"
-                  >
-                    <KeyRound size={14} strokeWidth={2.25} />
-                    Cấp lại mật khẩu
-                  </Button>
+                  <div className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                    <span className="text-right text-[11px] font-semibold text-ink/50">
+                      Last login: {formatLastLogin(student.lastLoginAt)}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={async () => {
+                        try {
+                          const temp = await resetStudentPassword(student.id);
+                          showToast(
+                            `Đã cấp mật khẩu tạm cho ${student.fullName}: ${temp}`,
+                            "success",
+                          );
+                        } catch (error) {
+                          showToast(
+                            error instanceof Error
+                              ? error.message
+                              : "Không thể đặt lại mật khẩu.",
+                            "error",
+                          );
+                        }
+                      }}
+                      className="h-10 shrink-0 px-3 text-[12px]"
+                    >
+                      <KeyRound size={14} strokeWidth={2.25} />
+                      Cấp lại mật khẩu
+                    </Button>
+                  </div>
                 </div>
                 <Link
                   href={`/admin/students/${encodeURIComponent(student.id)}`}
