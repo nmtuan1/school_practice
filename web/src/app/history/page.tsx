@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useMemo, useState } from "react";
-import { ChevronRight, Eye, RotateCcw } from "lucide-react";
+import { ArrowLeft, ChevronRight, Eye, RotateCcw } from "lucide-react";
 import { RequireUser } from "@/components/layout/require-user";
 import { StudentShell } from "@/components/layout/student-shell";
 import { Slab } from "@/components/ui/card";
@@ -65,6 +65,13 @@ function HistoryContent() {
 
   return (
     <StudentShell>
+      <Link
+        href="/dashboard"
+        className="mb-3 inline-flex h-10 items-center gap-2 rounded-lg px-2 text-[13px] font-extrabold text-ink/65 transition-colors hover:bg-ink/5 hover:text-ink"
+      >
+        <ArrowLeft size={16} strokeWidth={2.5} aria-hidden />
+        Về trang chủ
+      </Link>
       <div className="flex items-end justify-between gap-4">
         <h1 className="text-[27px] font-black md:text-[32px]">Lịch sử học tập</h1>
         <span className="num text-[13px] font-semibold text-ink/55">

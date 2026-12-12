@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
-import { KeyRound, Save } from "lucide-react";
+import { ArrowLeft, KeyRound, Save } from "lucide-react";
 import { RequireUser } from "@/components/layout/require-user";
 import { StudentShell } from "@/components/layout/student-shell";
 import { AdminShell } from "@/components/layout/admin-shell";
@@ -71,6 +72,13 @@ function ProfileContent() {
 
   const content = (
     <>
+      <Link
+        href={isStaff ? "/admin/settings" : "/dashboard"}
+        className="mb-3 inline-flex h-10 items-center gap-2 rounded-lg px-2 text-[13px] font-extrabold text-ink/65 transition-colors hover:bg-ink/5 hover:text-ink"
+      >
+        <ArrowLeft size={16} strokeWidth={2.5} aria-hidden />
+        {isStaff ? "Về trang quản trị" : "Về trang chủ"}
+      </Link>
       <div className="flex items-end justify-between gap-4">
         <h1 className="text-[27px] font-black md:text-[32px]">
           {isStaff
