@@ -48,6 +48,8 @@ Deploy frontend và backend thành hai Netlify site từ cùng repository:
 - Backend dùng base directory `Backend/`; cấu hình ở `Backend/netlify.toml`.
 - Trên site Backend, đặt `SUPABASE_URL`, `SUPABASE_SECRET_KEY` và
   `SESSION_SECRET` (ít nhất 32 byte) trong environment variables của Netlify.
+- Nếu dùng tính năng tải ảnh cho bộ đề, đặt thêm `SUPABASE_STORAGE_BUCKET` trên
+  site Backend; bucket cần bật đọc công khai để học sinh xem ảnh.
 - Trên site frontend, đặt `BACKEND_URL` thành URL HTTPS của site Backend, không
   có dấu `/` ở cuối. Sau khi thay đổi biến này, redeploy frontend.
 - Khởi tạo Supabase theo [`Datable/README.md`](./Datable/README.md) trước khi

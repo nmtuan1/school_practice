@@ -7,6 +7,7 @@
     "build": "next build --turbopack",
     "start": "next start -p 3001",
     "lint": "eslint",
+    "test": "vitest run",
     "db:seed": "tsx scripts/seed-quizzes.ts"
   },
   "dependencies": {
@@ -26,6 +27,8 @@
     "eslint": "^9",
     "eslint-config-next": "15.5.29",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vite": "^6.4.0",
+    "vitest": "latest"
   }
 }

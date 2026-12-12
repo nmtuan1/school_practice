@@ -122,17 +122,35 @@ function isValidOptionOrder(question: Question, order: string[] | undefined) {
 function createOptionOrders(
   questions: Question[],
   shuffle: boolean,
+  previousOrders: Record<string, string[]> = {},
 ): Record<string, string[]> {
   return questions.reduce<Record<string, string[]>>((orders, question) => {
     if (question.type !== "multiple_choice") return orders;
 
     const optionIds = question.options.map((option) => option.id);
+    const previousOrder = previousOrders[question.id];
     if (shuffle) {
       for (let i = optionIds.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [optionIds[i], optionIds[j]] = [optionIds[j], optionIds[i]];
       }
-      if (
+      if (isValidOptionOrder(question, previousOrder)) {
+        const previousCorrectIndex = previousOrder.indexOf(
+          question.correctOptionId,
+        );
+        const correctIndex = optionIds.indexOf(question.correctOptionId);
+        if (
+          correctIndex >= 0 &&
+          correctIndex === previousCorrectIndex &&
+          optionIds.length > 1
+        ) {
+          const swapIndex = (correctIndex + 1) % optionIds.length;
+          [optionIds[correctIndex], optionIds[swapIndex]] = [
+            optionIds[swapIndex],
+            optionIds[correctIndex],
+          ];
+        }
+      } else if (
         optionIds.length > 1 &&
         optionIds.every((id, index) => id === question.options[index].id)
       ) {
@@ -150,7 +168,7 @@ function mergeOptionOrders(
   questions: Question[],
   savedOrders: Record<string, string[]>,
 ): Record<string, string[]> {
-  const orders = createOptionOrders(questions, true);
+  const orders = createOptionOrders(questions, true, savedOrders);
   for (const question of questions) {
     const savedOrder = savedOrders[question.id];
     if (isValidOptionOrder(question, savedOrder)) {
@@ -375,6 +393,9 @@ function QuizContent() {
     currentUser && quiz
       ? `school-practice:quiz-progress:v1:${currentUser.id}:${quiz.id}:${weakMode ? "weak" : "all"}`
       : null;
+  const optionOrderHistoryKey = progressStorageKey
+    ? `${progressStorageKey}:last-option-orders`
+    : null;
 
   const [index, setIndex] = useState(0);
   const [draft, setDraft] = useState<AnswerValue | null>(null);
@@ -408,6 +429,40 @@ function QuizContent() {
     ? orderedOptions(question, optionOrders[question.id])
     : [];
 
+  const saveOptionOrderHistory = useCallback(
+    (orders: Record<string, string[]>) => {
+      if (!optionOrderHistoryKey) return;
+      try {
+        window.localStorage.setItem(
+          optionOrderHistoryKey,
+          JSON.stringify(orders),
+        );
+      } catch {
+        setProgressStorageError(true);
+      }
+    },
+    [optionOrderHistoryKey],
+  );
+
+  const createNextOptionOrders = useCallback(() => {
+    let previousOrders: Record<string, string[]> = {};
+    if (optionOrderHistoryKey) {
+      try {
+        const serialized = window.localStorage.getItem(optionOrderHistoryKey);
+        if (serialized !== null) {
+          const saved: unknown = JSON.parse(serialized);
+          if (isStringArrayRecord(saved)) previousOrders = saved;
+        }
+      } catch {
+        setProgressStorageError(true);
+      }
+    }
+
+    const orders = createOptionOrders(questions, true, previousOrders);
+    saveOptionOrderHistory(orders);
+    return orders;
+  }, [optionOrderHistoryKey, questions, saveOptionOrderHistory]);
+
   useEffect(() => {
     if (!progressStorageKey) return;
     skipNextIndexResetRef.current = false;
@@ -423,7 +478,7 @@ function QuizContent() {
     setRevealed(false);
     setHintOpen(false);
     setElapsed(0);
-    setOptionOrders(createOptionOrders(questions, true));
+    setOptionOrders({});
     resultsRef.current = {};
     answersRef.current = {};
     startRef.current = Date.now();
@@ -434,6 +489,7 @@ function QuizContent() {
       return;
     }
 
+    let restored = false;
     try {
       const serialized = window.localStorage.getItem(progressStorageKey);
       if (serialized !== null) {
@@ -451,11 +507,12 @@ function QuizContent() {
             saved.revealed ||
             saved.phase !== "answering";
           if (hasProgress) {
-            setOptionOrders(
-              saved.optionOrders
-                ? mergeOptionOrders(questions, saved.optionOrders)
-                : createOptionOrders(questions, false),
-            );
+            const restoredOrders = saved.optionOrders
+              ? mergeOptionOrders(questions, saved.optionOrders)
+              : createOptionOrders(questions, false);
+            setOptionOrders(restoredOrders);
+            saveOptionOrderHistory(restoredOrders);
+            restored = true;
             skipNextIndexResetRef.current = true;
             resultsRef.current = saved.results;
             answersRef.current = saved.answers;
@@ -476,8 +533,14 @@ function QuizContent() {
     } catch {
       setProgressStorageError(true);
     }
+    if (!restored) setOptionOrders(createNextOptionOrders());
     setSessionLoaded(true);
-  }, [progressStorageKey, questions]);
+  }, [
+    createNextOptionOrders,
+    progressStorageKey,
+    questions,
+    saveOptionOrderHistory,
+  ]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -640,13 +703,13 @@ function QuizContent() {
     setIndex(0);
     setDraft(null);
     setPhase("answering");
-    setOptionOrders(createOptionOrders(questions, true));
+    setOptionOrders(createNextOptionOrders());
     setSelectedMatchingLeft(null);
     setRetried(false);
     setRevealed(false);
     setElapsed(0);
     setRestoredProgress(false);
-  }, [clearSavedProgress, questions]);
+  }, [clearSavedProgress, createNextOptionOrders]);
 
   const finish = useCallback(async () => {
     if (!quiz || !currentUser || finishedRef.current) return;

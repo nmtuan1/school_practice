@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   CircleAlert,
@@ -11,6 +11,7 @@ import {
   Sparkles,
   SquarePen,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import { RequireUser } from "@/components/layout/require-user";
@@ -26,6 +27,11 @@ import {
 } from "@/components/ui/field";
 import { useToast } from "@/lib/toast";
 import { useApp } from "@/lib/store";
+import {
+  isAllowedImageUrl,
+  MAX_TOTAL_IMAGE_SIZE_BYTES,
+  validateQuizImageFile,
+} from "@/lib/quiz-image-validation";
 import { ALL_GRADES, SUBJECT_LIST, SUBJECT_META } from "@/lib/subjects";
 import type {
   KeypadType,
@@ -52,6 +58,9 @@ interface BuilderQuestion {
   prompt: string;
   stage: string;
   imageUrl?: string;
+  imageFile?: File;
+  imagePreviewUrl?: string;
+  imageStorageBytes?: number;
   hint: string;
   explanation: string;
   options: { id: string; label: string }[];
@@ -206,6 +215,43 @@ function isReady(q: BuilderQuestion): boolean {
   return true;
 }
 
+async function uploadQuizImage(file: File): Promise<string> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const response = await fetch("/api/admin/upload-image", {
+    method: "POST",
+    body: formData,
+    credentials: "same-origin",
+  });
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (
+    typeof payload !== "object" ||
+    payload === null ||
+    Array.isArray(payload)
+  ) {
+    throw new Error("Máy chủ trả về dữ liệu tải ảnh không hợp lệ.");
+  }
+  const result = payload as Record<string, unknown>;
+  if (!response.ok) {
+    throw new Error(
+      typeof result.error === "string"
+        ? result.error
+        : "Không thể tải ảnh lên Storage.",
+    );
+  }
+  if (typeof result.imageUrl !== "string") {
+    throw new Error("Máy chủ chưa trả về đường dẫn ảnh.");
+  }
+  return result.imageUrl;
+}
+
 function BuilderContent() {
   const { addQuiz } = useApp();
   const { showToast } = useToast();
@@ -221,6 +267,22 @@ function BuilderContent() {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [created, setCreated] = useState<Quiz | null>(null);
+  const [imageUploadErrors, setImageUploadErrors] = useState<
+    Record<string, string>
+  >({});
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [uploadingImageKey, setUploadingImageKey] = useState<string | null>(
+    null,
+  );
+  const imagePreviewUrls = useRef(new Map<string, string>());
+
+  useEffect(
+    () => () => {
+      imagePreviewUrls.current.forEach((url) => URL.revokeObjectURL(url));
+      imagePreviewUrls.current.clear();
+    },
+    [],
+  );
 
   const subject = SUBJECT_META[subjectId];
   const selectedIndex = Math.max(
@@ -228,9 +290,48 @@ function BuilderContent() {
     questions.findIndex((q) => q.key === selectedKey),
   );
   const previewQuestion = questions[selectedIndex]
-    ? toQuestion(questions[selectedIndex])
+    ? toQuestion({
+        ...questions[selectedIndex],
+        imageUrl:
+          questions[selectedIndex].imagePreviewUrl ??
+          questions[selectedIndex].imageUrl,
+      })
     : null;
   const readyCount = useMemo(() => questions.filter(isReady).length, [questions]);
+
+  const releaseImagePreview = (key: string) => {
+    const url = imagePreviewUrls.current.get(key);
+    if (url) {
+      URL.revokeObjectURL(url);
+      imagePreviewUrls.current.delete(key);
+    }
+  };
+
+  const releaseAllImagePreviews = () => {
+    imagePreviewUrls.current.forEach((url) => URL.revokeObjectURL(url));
+    imagePreviewUrls.current.clear();
+  };
+
+  const chooseImageFile = (key: string, file: File) => {
+    const validationError = validateQuizImageFile(file);
+    if (validationError) {
+      setImageUploadErrors((previous) => ({
+        ...previous,
+        [key]: validationError,
+      }));
+      return;
+    }
+
+    releaseImagePreview(key);
+    const imagePreviewUrl = URL.createObjectURL(file);
+    imagePreviewUrls.current.set(key, imagePreviewUrl);
+    patch(key, { imageFile: file, imagePreviewUrl });
+    setImageUploadErrors((previous) => {
+      const next = { ...previous };
+      delete next[key];
+      return next;
+    });
+  };
 
   const patch = (key: string, next: Partial<BuilderQuestion>) => {
     setQuestions((prev) =>
@@ -239,6 +340,11 @@ function BuilderContent() {
   };
 
   const resize = (count: number) => {
+    if (count < questions.length) {
+      questions.slice(count).forEach((question) => {
+        releaseImagePreview(question.key);
+      });
+    }
     setQuestions((prev) => {
       if (count === prev.length) return prev;
       if (count < prev.length) return prev.slice(0, count);
@@ -264,6 +370,8 @@ function BuilderContent() {
   };
 
   const removeQuestion = (key: string) => {
+    if (questions.length <= 1) return;
+    releaseImagePreview(key);
     setQuestions((prev) => (prev.length <= 1 ? prev : prev.filter((q) => q.key !== key)));
     setQuestionCountInput(String(Math.max(1, questions.length - 1)));
     setQuestionCountError("");
@@ -318,6 +426,7 @@ function BuilderContent() {
   };
 
   const fillSample = () => {
+    releaseAllImagePreviews();
     setTitle("Đề số 8 - Ôn tập phép cộng trừ");
     setTopic("Phép cộng, phép trừ");
     setDescription("Ôn lại phép cộng và phép trừ trong phạm vi 10.");
@@ -330,6 +439,7 @@ function BuilderContent() {
     setQuestionCountError("");
     setSelectedKey(null);
     setErrors([]);
+    setImageUploadErrors({});
     setCreated(null);
     showToast("Đã điền đề mẫu Lớp 1. Bé có thể sửa lại rồi xuất bản.", "info");
   };
@@ -347,18 +457,25 @@ function BuilderContent() {
       list.push("Hãy nhập và áp dụng số câu hỏi hợp lệ trước khi xuất bản.");
     }
 
+    const totalImageSize = questions.reduce(
+      (total, question) =>
+        total +
+        (question.imageFile?.size ?? question.imageStorageBytes ?? 0),
+      0,
+    );
+    if (totalImageSize > MAX_TOTAL_IMAGE_SIZE_BYTES) {
+      list.push("Tổng dung lượng ảnh của một đề không được vượt quá 20 MB.");
+    }
+
     questions.forEach((q, i) => {
       const imagePath = q.imageUrl?.trim();
       if (
+        !q.imageFile &&
         imagePath &&
-        (!imagePath.startsWith("/images/") ||
-          imagePath.includes("\\") ||
-          imagePath.split("/").includes("..") ||
-          imagePath.includes("?") ||
-          imagePath.includes("#"))
+        !isAllowedImageUrl(imagePath)
       ) {
         list.push(
-          `Câu ${i + 1}: đường dẫn ảnh phải nằm trong web/public/images và bắt đầu bằng /images/.`,
+          `Câu ${i + 1}: dùng đường dẫn /images/ hoặc URL ảnh công khai từ Supabase Storage.`,
         );
       }
       if (q.prompt.trim().length < 5) {
@@ -402,14 +519,34 @@ function BuilderContent() {
       return;
     }
 
+    setIsPublishing(true);
     try {
+      const questionsToPublish: Question[] = [];
+      for (const question of questions) {
+        let payload = toQuestion(question);
+        if (question.imageFile) {
+          setUploadingImageKey(question.key);
+          const imageUrl = await uploadQuizImage(question.imageFile);
+          payload = { ...payload, imageUrl };
+          patch(question.key, {
+            imageUrl,
+            imageStorageBytes: question.imageFile.size,
+            imageFile: undefined,
+            imagePreviewUrl: undefined,
+          });
+          releaseImagePreview(question.key);
+        }
+        questionsToPublish.push(payload);
+      }
+
+      setUploadingImageKey(null);
       const quiz = await addQuiz({
         grade: Number(grade),
         subject: subjectId,
         topic: topic.trim(),
         title: title.trim(),
         description: description.trim() || undefined,
-        questions: questions.map(toQuestion),
+        questions: questionsToPublish,
       });
 
       setCreated(quiz);
@@ -424,10 +561,14 @@ function BuilderContent() {
         error instanceof Error ? error.message : "Không thể xuất bản bộ đề.";
       setErrors([message]);
       showToast(message, "error");
+    } finally {
+      setIsPublishing(false);
+      setUploadingImageKey(null);
     }
   };
 
   const startOver = () => {
+    releaseAllImagePreviews();
     setTitle("");
     setTopic("");
     setDescription("");
@@ -439,10 +580,12 @@ function BuilderContent() {
     setSelectedKey(null);
     setErrors([]);
     setCreated(null);
+    setImageUploadErrors({});
   };
 
   return (
     <AdminShell>
+      <div inert={isPublishing}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[26px] font-black md:text-[30px]">Tạo đề luyện tập</h1>
@@ -638,13 +781,69 @@ function BuilderContent() {
                     className="text-[15px]"
                   />
                   <TextInput
-                    label="Ảnh minh hoạ (đường dẫn trong public, không bắt buộc)"
+                    label="Ảnh minh hoạ (không bắt buộc)"
                     value={q.imageUrl ?? ""}
-                    onChange={(e) => patch(q.key, { imageUrl: e.target.value })}
+                    onChange={(e) => {
+                      releaseImagePreview(q.key);
+                      patch(q.key, {
+                        imageUrl: e.target.value,
+                        imageStorageBytes: undefined,
+                        imageFile: undefined,
+                        imagePreviewUrl: undefined,
+                      });
+                      setImageUploadErrors((previous) => {
+                        const next = { ...previous };
+                        delete next[q.key];
+                        return next;
+                      });
+                    }}
                     placeholder="/images/g1/tieng-anh/u6/family-member.png"
-                    helper="Đặt ảnh trong web/public rồi nhập đường dẫn bắt đầu bằng /images/."
                     className="text-[15px]"
                   />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label
+                      htmlFor={`question-image-${q.key}`}
+                      className={`inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl border border-ink/15 bg-white px-3 text-[13px] font-extrabold text-ink transition-colors hover:border-ink/35 ${
+                        isPublishing ? "pointer-events-none opacity-50" : ""
+                      }`}
+                    >
+                      <Upload size={15} strokeWidth={2.5} aria-hidden />
+                      {q.imageFile ? "Đổi ảnh" : "Chọn ảnh"}
+                    </label>
+                    <input
+                      id={`question-image-${q.key}`}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="sr-only"
+                      disabled={isPublishing}
+                      onChange={(event) => {
+                        const file = event.currentTarget.files?.[0];
+                        if (file) chooseImageFile(q.key, file);
+                        event.currentTarget.value = "";
+                      }}
+                    />
+                    {q.imageFile ? (
+                      <span className="text-[12px] font-semibold text-ink/60">
+                        {q.imageFile.name} ·{" "}
+                        {Math.max(1, Math.ceil(q.imageFile.size / 1024))} KB
+                      </span>
+                    ) : null}
+                    {uploadingImageKey === q.key ? (
+                      <span role="status" className="text-[12px] font-bold text-ink/60">
+                        Đang tải ảnh lên…
+                      </span>
+                    ) : null}
+                  </div>
+                  {imageUploadErrors[q.key] ? (
+                    <p role="alert" className="text-[12px] font-bold text-err">
+                      {imageUploadErrors[q.key]}
+                    </p>
+                  ) : null}
+                  <Helper>
+                    Dùng ảnh trong web/public hoặc URL ảnh công khai. Tệp JPEG,
+                    PNG, WebP tối đa 2 MB; tổng ảnh mỗi đề tối đa 20 MB. Ảnh
+                    được tải lên khi xuất bản đề.
+                  </Helper>
 
                   {q.type === "multiple_choice" ? (
                     <div>
@@ -898,9 +1097,15 @@ function BuilderContent() {
               </div>
             ) : null}
 
-            <Button fullWidth size="md" className="mt-4" onClick={publish}>
+            <Button
+              fullWidth
+              size="md"
+              className="mt-4"
+              onClick={publish}
+              disabled={isPublishing}
+            >
               <Save size={17} strokeWidth={2.5} />
-              Lưu &amp; Xuất Bản Đề
+              {isPublishing ? "Đang tải ảnh & xuất bản..." : "Lưu & Xuất Bản Đề"}
             </Button>
             <Helper>
               Đề xuất bản sẽ hiện ngay trong danh sách bài của môn {subject.name}.
@@ -916,6 +1121,25 @@ function BuilderContent() {
           </Link>
         </aside>
       </div>
+      </div>
+      {isPublishing ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-0 z-50 grid place-items-center bg-ink/15 px-4 backdrop-blur-[1px]"
+        >
+          <div className="rounded-2xl border border-ink/10 bg-white px-6 py-4 text-center shadow-lift">
+            <p className="text-[15px] font-black">
+              {uploadingImageKey
+                ? "Đang tải ảnh lên Storage..."
+                : "Đang lưu và xuất bản đề..."}
+            </p>
+            <p className="mt-1 text-[12px] font-semibold text-ink/55">
+              Vui lòng không đóng trang.
+            </p>
+          </div>
+        </div>
+      ) : null}
     </AdminShell>
   );
 }

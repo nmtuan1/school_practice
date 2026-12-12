@@ -10,6 +10,7 @@ import {
   toQuiz,
 } from "@/lib/server/models";
 import { getSupabase } from "@/lib/server/supabase";
+import { isAllowedQuizImageUrl } from "@/lib/server/quiz-images";
 import { slugify } from "@/lib/scoring";
 import { SUBJECT_CODES } from "@/lib/types";
 
@@ -48,11 +49,16 @@ export async function POST(request: Request) {
       questions.some(
         (question) =>
           question.prompt.trim().length < 5 ||
-          question.explanation.length > 2000,
+          question.explanation.length > 2000 ||
+          (question.imageUrl !== undefined &&
+            !isAllowedQuizImageUrl(question.imageUrl)),
       ) ||
       new Set(questionIds).size !== questionIds.length
     ) {
-      throw new ApiError("Danh sách câu hỏi chưa hợp lệ.", 400);
+      throw new ApiError(
+        "Danh sách câu hỏi hoặc đường dẫn ảnh chưa hợp lệ.",
+        400,
+      );
     }
     if (
       questions.some(
