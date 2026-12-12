@@ -76,6 +76,7 @@ interface StoredQuizProgress {
   answers: Record<string, string>;
   selectedMatchingLeft: string | null;
   elapsed: number;
+  optionOrders?: Record<string, string[]>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -94,6 +95,86 @@ function isStringRecord(value: unknown): value is Record<string, string> {
     isRecord(value) &&
     Object.values(value).every((item) => typeof item === "string")
   );
+}
+
+function isStringArrayRecord(
+  value: unknown,
+): value is Record<string, string[]> {
+  return (
+    isRecord(value) &&
+    Object.values(value).every(
+      (item) =>
+        Array.isArray(item) && item.every((entry) => typeof entry === "string"),
+    )
+  );
+}
+
+function isValidOptionOrder(question: Question, order: string[] | undefined) {
+  return (
+    question.type === "multiple_choice" &&
+    order !== undefined &&
+    order.length === question.options.length &&
+    new Set(order).size === order.length &&
+    order.every((id) => question.options.some((option) => option.id === id))
+  );
+}
+
+function createOptionOrders(
+  questions: Question[],
+  shuffle: boolean,
+): Record<string, string[]> {
+  return questions.reduce<Record<string, string[]>>((orders, question) => {
+    if (question.type !== "multiple_choice") return orders;
+
+    const optionIds = question.options.map((option) => option.id);
+    if (shuffle) {
+      for (let i = optionIds.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [optionIds[i], optionIds[j]] = [optionIds[j], optionIds[i]];
+      }
+      if (
+        optionIds.length > 1 &&
+        optionIds.every((id, index) => id === question.options[index].id)
+      ) {
+        const firstOptionId = optionIds.shift();
+        if (firstOptionId !== undefined) optionIds.push(firstOptionId);
+      }
+    }
+
+    orders[question.id] = optionIds;
+    return orders;
+  }, {});
+}
+
+function mergeOptionOrders(
+  questions: Question[],
+  savedOrders: Record<string, string[]>,
+): Record<string, string[]> {
+  const orders = createOptionOrders(questions, true);
+  for (const question of questions) {
+    const savedOrder = savedOrders[question.id];
+    if (isValidOptionOrder(question, savedOrder)) {
+      orders[question.id] = savedOrder;
+    }
+  }
+  return orders;
+}
+
+function orderedOptions(question: Question, order: string[] | undefined) {
+  if (question.type !== "multiple_choice") {
+    return [];
+  }
+  if (!order || !isValidOptionOrder(question, order)) {
+    return question.options;
+  }
+
+  const optionsById = new Map(
+    question.options.map((option) => [option.id, option] as const),
+  );
+  return order.flatMap((id) => {
+    const option = optionsById.get(id);
+    return option ? [option] : [];
+  });
 }
 
 function parseStoredQuizProgress(
@@ -120,6 +201,8 @@ function parseStoredQuizProgress(
     typeof value.revealed !== "boolean" ||
     !isBooleanRecord(value.results) ||
     !isStringRecord(value.answers) ||
+    (value.optionOrders !== undefined &&
+      !isStringArrayRecord(value.optionOrders)) ||
     (value.selectedMatchingLeft !== null &&
       typeof value.selectedMatchingLeft !== "string") ||
     typeof value.elapsed !== "number" ||
@@ -139,6 +222,9 @@ function parseStoredQuizProgress(
     answers: value.answers,
     selectedMatchingLeft: value.selectedMatchingLeft,
     elapsed: value.elapsed,
+    optionOrders: isStringArrayRecord(value.optionOrders)
+      ? value.optionOrders
+      : undefined,
   };
 }
 
@@ -293,6 +379,7 @@ function QuizContent() {
   const [index, setIndex] = useState(0);
   const [draft, setDraft] = useState<AnswerValue | null>(null);
   const [phase, setPhase] = useState<"answering" | "correct" | "wrong">("answering");
+  const [optionOrders, setOptionOrders] = useState<Record<string, string[]>>({});
   const [selectedMatchingLeft, setSelectedMatchingLeft] = useState<string | null>(null);
   const [matchingWrong, setMatchingWrong] = useState<{
     left: string;
@@ -317,6 +404,9 @@ function QuizContent() {
   const speechRequestRef = useRef(0);
 
   const question: Question | undefined = questions[index];
+  const displayedOptions = question
+    ? orderedOptions(question, optionOrders[question.id])
+    : [];
 
   useEffect(() => {
     if (!progressStorageKey) return;
@@ -333,6 +423,7 @@ function QuizContent() {
     setRevealed(false);
     setHintOpen(false);
     setElapsed(0);
+    setOptionOrders(createOptionOrders(questions, true));
     resultsRef.current = {};
     answersRef.current = {};
     startRef.current = Date.now();
@@ -353,12 +444,18 @@ function QuizContent() {
           const hasProgress =
             saved.index > 0 ||
             saved.draft !== null ||
+            Object.keys(saved.optionOrders ?? {}).length > 0 ||
             saved.selectedMatchingLeft !== null ||
             Object.keys(saved.results).length > 0 ||
             saved.retried ||
             saved.revealed ||
             saved.phase !== "answering";
           if (hasProgress) {
+            setOptionOrders(
+              saved.optionOrders
+                ? mergeOptionOrders(questions, saved.optionOrders)
+                : createOptionOrders(questions, false),
+            );
             skipNextIndexResetRef.current = true;
             resultsRef.current = saved.results;
             answersRef.current = saved.answers;
@@ -380,7 +477,7 @@ function QuizContent() {
       setProgressStorageError(true);
     }
     setSessionLoaded(true);
-  }, [progressStorageKey, questions.length]);
+  }, [progressStorageKey, questions]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -413,6 +510,7 @@ function QuizContent() {
     const hasProgress =
       index > 0 ||
       draft !== null ||
+      Object.keys(optionOrders).length > 0 ||
       selectedMatchingLeft !== null ||
       Object.keys(resultsRef.current).length > 0 ||
       retried ||
@@ -433,6 +531,7 @@ function QuizContent() {
           answers: answersRef.current,
           selectedMatchingLeft,
           elapsed,
+          optionOrders,
         };
         window.localStorage.setItem(progressStorageKey, JSON.stringify(progress));
         setProgressStorageError(false);
@@ -444,6 +543,7 @@ function QuizContent() {
     draft,
     elapsed,
     index,
+    optionOrders,
     phase,
     progressStorageKey,
     retried,
@@ -540,12 +640,13 @@ function QuizContent() {
     setIndex(0);
     setDraft(null);
     setPhase("answering");
+    setOptionOrders(createOptionOrders(questions, true));
     setSelectedMatchingLeft(null);
     setRetried(false);
     setRevealed(false);
     setElapsed(0);
     setRestoredProgress(false);
-  }, [clearSavedProgress]);
+  }, [clearSavedProgress, questions]);
 
   const finish = useCallback(async () => {
     if (!quiz || !currentUser || finishedRef.current) return;
@@ -775,7 +876,7 @@ function QuizContent() {
               role="radiogroup"
               aria-label={copy.chooseAnswer}
             >
-              {question.options.map((option, i) => {
+              {displayedOptions.map((option, i) => {
                 const selected = draft === option.id;
                 const showWrongPick =
                   phase === "wrong" && selected && !isCorrect(question, option.id);
