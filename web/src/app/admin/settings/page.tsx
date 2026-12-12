@@ -26,7 +26,10 @@ import {
 } from "@/components/admin/student-analytics-charts";
 import { useToast } from "@/lib/toast";
 import { useApp } from "@/lib/store";
-import { buildClassRankings } from "@/lib/student-rankings";
+import {
+  buildClassRankings,
+  sortStudentsByClassRank,
+} from "@/lib/student-rankings";
 import { ALL_GRADES, SUBJECT_LIST } from "@/lib/subjects";
 
 interface StudentActivityRecord {
@@ -68,6 +71,10 @@ function AdminSettingsContent() {
     [users],
   );
   const classRankings = useMemo(() => buildClassRankings(students), [students]);
+  const orderedStudents = useMemo(
+    () => sortStudentsByClassRank(students, classRankings),
+    [students, classRankings],
+  );
   const classOptions = useMemo(() => {
     const classes = new Map<string, { grade: number; className: string }>();
     for (const student of students) {
@@ -524,7 +531,7 @@ function AdminSettingsContent() {
         ) : null}
 
         <div className="mt-3 space-y-2">
-          {students.map((student) => {
+          {orderedStudents.map((student) => {
             const rank = classRankings.get(student.id);
             const activity = activityByStudent.get(student.id);
             return (

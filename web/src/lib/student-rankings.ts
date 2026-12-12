@@ -23,6 +23,34 @@ export interface ClassRank {
   classSize: number;
 }
 
+export function sortStudentsByClassRank<
+  T extends {
+    id: string;
+    grade: number;
+    className: string;
+    fullName: string;
+  },
+>(students: T[], rankings: ReadonlyMap<string, ClassRank>): T[] {
+  return [...students].sort((first, second) => {
+    const classOrder =
+      first.grade - second.grade ||
+      first.className.localeCompare(second.className, "vi", {
+        numeric: true,
+        sensitivity: "base",
+      });
+    if (classOrder !== 0) return classOrder;
+
+    const rankOrder =
+      (rankings.get(first.id)?.rank ?? Number.MAX_SAFE_INTEGER) -
+      (rankings.get(second.id)?.rank ?? Number.MAX_SAFE_INTEGER);
+    return (
+      rankOrder ||
+      first.fullName.localeCompare(second.fullName, "vi") ||
+      first.id.localeCompare(second.id)
+    );
+  });
+}
+
 export function buildClassRankings(
   students: StudentForRanking[],
 ): Map<string, ClassRank> {
