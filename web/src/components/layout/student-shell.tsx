@@ -6,7 +6,7 @@ import { History, Home, LogOut, Settings2, User } from "lucide-react";
 import { Avatar } from "@/components/ui/bits";
 import { useApp } from "@/lib/store";
 import { useToast } from "@/lib/toast";
-import { isStaffRole } from "@/lib/types";
+import { isStaffRole, type User as AppUser } from "@/lib/types";
 
 const NAV = [
   { href: "/dashboard", label: "Trang chủ", icon: Home },
@@ -17,14 +17,20 @@ const NAV = [
 export function StudentShell({
   children,
   maxWidth = "1120px",
+  displayUser,
 }: {
   children: React.ReactNode;
   maxWidth?: string;
+  displayUser?: Pick<
+    AppUser,
+    "fullName" | "avatarIcon" | "className" | "role" | "totalStars"
+  >;
 }) {
   const { currentUser, logout } = useApp();
   const { showToast } = useToast();
   const router = useRouter();
   const pathname = usePathname();
+  const viewer = displayUser ?? currentUser;
 
   const handleLogout = async () => {
     try {
@@ -42,27 +48,27 @@ export function StudentShell({
     <div className="min-h-screen bg-page pb-28 md:pb-14">
       <header className="mx-auto flex w-full max-w-[1184px] flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3 md:h-28 md:px-8 md:py-0">
         <div className="flex items-center gap-3.5">
-          <Avatar emoji={currentUser?.avatarIcon ?? "🦁"} size={46} className="md:size-[52px]" />
+          <Avatar emoji={viewer?.avatarIcon ?? "🦁"} size={46} className="md:size-[52px]" />
           <div>
             <p className="text-[16px] leading-tight font-extrabold md:text-[18px]">
-              {currentUser?.fullName ?? "Học sinh"}
+              {viewer?.fullName ?? "Học sinh"}
             </p>
             <p className="mt-1 flex items-center gap-1.5 text-[13px] font-bold text-ink/55">
-              <span>Lớp {currentUser?.className}</span>
+              <span>Lớp {viewer?.className}</span>
               <span className="size-[3px] rounded-full bg-ink/25" aria-hidden />
               <span>
-                {currentUser?.role === "teacher"
+                {viewer?.role === "teacher"
                   ? "Giáo viên"
-                  : isStaffRole(currentUser?.role)
+                  : isStaffRole(viewer?.role)
                     ? "Quản trị"
                     : "Học sinh"}
               </span>
             </p>
           </div>
-          {currentUser?.role === "student" ? (
+          {viewer?.role === "student" ? (
             <span className="tab-notch ml-1 inline-flex items-center gap-1.5 bg-star px-2.5 py-1 text-[13px] font-extrabold text-ink">
               <span aria-hidden>⭐</span>
-              <span className="num">{currentUser.totalStars}</span>
+              <span className="num">{viewer.totalStars}</span>
               <span className="hidden sm:inline">Sao</span>
             </span>
           ) : null}

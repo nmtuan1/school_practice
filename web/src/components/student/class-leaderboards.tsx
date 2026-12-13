@@ -35,12 +35,19 @@ const PLACES = [
   { rank: 3, label: "Ba", medal: "🥉", color: "border-[#e8c19c] bg-[#fff4eb]" },
 ] as const;
 
-export function ClassLeaderboards() {
+export function ClassLeaderboards({
+  grade,
+  className,
+}: {
+  grade: number;
+  className: string;
+}) {
   const [leaderboards, setLeaderboards] = useState<StudentLeaderboards | null>(
     null,
   );
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
+  const [openStudentId, setOpenStudentId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -48,9 +55,14 @@ export function ClassLeaderboards() {
     async function loadLeaderboards() {
       setError(null);
       try {
-        const response = await fetch("/api/student/leaderboard", {
-          credentials: "same-origin",
+        const params = new URLSearchParams({
+          grade: String(grade),
+          className,
         });
+        const response = await fetch(
+          `/api/student/leaderboard?${params.toString()}`,
+          { credentials: "same-origin" },
+        );
         const payload = (await response.json().catch(() => null)) as
           | (LeaderboardResponse & { error?: string })
           | null;
@@ -76,7 +88,7 @@ export function ClassLeaderboards() {
     return () => {
       active = false;
     };
-  }, [retry]);
+  }, [className, grade, retry]);
 
   return (
     <section
@@ -157,11 +169,58 @@ export function ClassLeaderboards() {
                           </span>
                           {entry ? (
                             <>
-                              <Avatar
-                                emoji={entry.avatarIcon}
-                                size={34}
-                                className="mt-1.5 rounded-xl"
-                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setOpenStudentId((current) =>
+                                    current === entry.id ? null : entry.id,
+                                  )
+                                }
+                                className="group/avatar relative mt-1.5"
+                                aria-label={`Xem thông tin chi tiết của ${entry.fullName}`}
+                                aria-expanded={openStudentId === entry.id}
+                              >
+                                <Avatar
+                                  emoji={entry.avatarIcon}
+                                  size={34}
+                                  className="rounded-xl"
+                                />
+                                <span
+                                  role="tooltip"
+                                  className={`absolute z-30 left-1/2 top-[calc(100%+8px)] w-[238px] -translate-x-1/2 rounded-2xl border border-ink/10 bg-white p-3 text-left shadow-raised transition-opacity ${
+                                    openStudentId === entry.id
+                                      ? "visible opacity-100"
+                                      : "invisible opacity-0 group-hover/avatar:visible group-hover/avatar:opacity-100"
+                                  }`}
+                                >
+                                  <span className="block text-[13px] font-black text-ink">
+                                    {entry.fullName}
+                                  </span>
+                                  <span className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px] font-semibold text-ink/65">
+                                    <span>⭐ Sao</span>
+                                    <b className="text-right text-ink">
+                                      {entry.stars}
+                                    </b>
+                                    <span>📝 Số đề</span>
+                                    <b className="text-right text-ink">
+                                      {entry.completedQuizzes}
+                                    </b>
+                                    <span>🔁 Lượt làm</span>
+                                    <b className="text-right text-ink">
+                                      {entry.attemptsCount}
+                                    </b>
+                                    <span>🎯 Tỉ lệ đúng</span>
+                                    <b className="text-right text-ink">
+                                      {entry.accuracyPct}%
+                                    </b>
+                                    <span>⏱ Giờ học</span>
+                                    <b className="text-right text-ink">
+                                      {Math.floor(entry.studySeconds / 3600)} giờ{" "}
+                                      {Math.floor((entry.studySeconds % 3600) / 60)} phút
+                                    </b>
+                                  </span>
+                                </span>
+                              </button>
                               <p
                                 className="mt-1.5 w-full truncate text-[10px] leading-tight font-extrabold md:text-[11px]"
                                 title={entry.fullName}

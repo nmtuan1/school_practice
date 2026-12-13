@@ -61,7 +61,7 @@ async function loadAttempts(
   while (true) {
     const { data, error } = await db
       .from("quiz_attempts")
-      .select("user_id, quiz_id, score, total_questions")
+      .select("user_id, quiz_id, score, total_questions, duration_seconds")
       .in("user_id", studentIds)
       .order("id")
       .range(offset, offset + PAGE_SIZE - 1);
@@ -74,6 +74,10 @@ async function loadAttempts(
         quiz_id: String(row.quiz_id),
         score: Number(row.score),
         total_questions: Number(row.total_questions),
+        duration_seconds:
+          row.duration_seconds === null
+            ? null
+            : Number(row.duration_seconds),
       })),
     );
     offset += rows.length;
@@ -83,7 +87,7 @@ async function loadAttempts(
   return attempts;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const user = await currentUser();
     if (user.role !== "student" && !isStaffRole(user.role)) {
@@ -93,7 +97,20 @@ export async function GET() {
       );
     }
 
-    const classmates = await loadClassmates(user.grade, user.className);
+    const url = new URL(request.url);
+    const requestedGrade = Number(url.searchParams.get("grade"));
+    const requestedClassName = url.searchParams.get("className")?.trim();
+    const canUseRequestedClass =
+      isStaffRole(user.role) &&
+      Number.isInteger(requestedGrade) &&
+      requestedGrade >= 1 &&
+      requestedGrade <= 12 &&
+      Boolean(requestedClassName);
+    const grade = canUseRequestedClass ? requestedGrade : user.grade;
+    const className = canUseRequestedClass
+      ? requestedClassName!
+      : user.className;
+    const classmates = await loadClassmates(grade, className);
     const attempts = await loadAttempts(classmates.map((student) => student.id));
 
     return Response.json({

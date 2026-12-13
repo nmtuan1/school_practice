@@ -10,6 +10,7 @@ export interface LeaderboardAttemptRow {
   quiz_id: string;
   score: number;
   total_questions: number;
+  duration_seconds: number | null;
 }
 
 export interface StudentLeaderboardEntry {
@@ -17,6 +18,11 @@ export interface StudentLeaderboardEntry {
   fullName: string;
   avatarIcon: string;
   value: number;
+  stars: number;
+  completedQuizzes: number;
+  attemptsCount: number;
+  accuracyPct: number;
+  studySeconds: number;
 }
 
 export interface StudentLeaderboards {
@@ -30,6 +36,8 @@ interface StudentStats {
   quizIds: Set<string>;
   correctAnswers: number;
   totalQuestions: number;
+  attemptsCount: number;
+  studySeconds: number;
 }
 
 export function buildStudentLeaderboards(
@@ -44,6 +52,8 @@ export function buildStudentLeaderboards(
         quizIds: new Set<string>(),
         correctAnswers: 0,
         totalQuestions: 0,
+        attemptsCount: 0,
+        studySeconds: 0,
       },
     ]),
   );
@@ -54,6 +64,8 @@ export function buildStudentLeaderboards(
     student.quizIds.add(attempt.quiz_id);
     student.correctAnswers += Number(attempt.score);
     student.totalQuestions += Number(attempt.total_questions);
+    student.attemptsCount += 1;
+    student.studySeconds += Number(attempt.duration_seconds ?? 0);
   }
 
   const rank = (
@@ -95,6 +107,16 @@ export function buildStudentLeaderboards(
         fullName: student.user.full_name,
         avatarIcon: student.user.avatar_icon,
         value: metric.value,
+        stars: Number(student.user.total_stars),
+        completedQuizzes: student.quizIds.size,
+        attemptsCount: student.attemptsCount,
+        accuracyPct:
+          student.totalQuestions > 0
+            ? Math.round(
+                (student.correctAnswers / student.totalQuestions) * 100,
+              )
+            : 0,
+        studySeconds: student.studySeconds,
       }));
 
   return {

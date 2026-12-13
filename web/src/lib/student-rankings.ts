@@ -10,6 +10,11 @@ export interface StudentLeaderboardEntry {
   fullName: string;
   avatarIcon: string;
   value: number;
+  stars: number;
+  completedQuizzes: number;
+  attemptsCount: number;
+  accuracyPct: number;
+  studySeconds: number;
 }
 
 export interface StudentLeaderboards {

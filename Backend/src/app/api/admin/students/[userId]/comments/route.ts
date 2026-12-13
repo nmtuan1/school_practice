@@ -35,7 +35,7 @@ async function loadAttempts(
     const { data, error } = await db
       .from("quiz_attempts")
       .select(
-        "id, quiz_id, subject, grade, score, total_questions, accuracy_pct, duration_seconds, completed_at",
+        "id, quiz_id, subject, grade, score, total_questions, accuracy_pct, stars_earned, duration_seconds, wrong_question_ids, completed_at",
       )
       .eq("user_id", userId)
       .order("completed_at", { ascending: false })
@@ -103,7 +103,13 @@ export async function GET(
     }
 
     const db = getSupabase();
-    const [student, progressResult, attempts, messages] = await Promise.all([
+    const [
+      student,
+      progressResult,
+      attempts,
+      messages,
+      remindersResult,
+    ] = await Promise.all([
       ensureStudent(db, userId),
       db
         .from("user_subject_progress")
@@ -115,8 +121,17 @@ export async function GET(
         .order("subject"),
       loadAttempts(db, userId),
       loadMessages(db, userId),
+      db
+        .from("quiz_reminders")
+        .select("id, student_id, quiz_id, message, created_at")
+        .eq("student_id", userId)
+        .is("dismissed_at", null)
+        .order("created_at", { ascending: false }),
     ]);
     if (progressResult.error) throw new Error(progressResult.error.message);
+    if (remindersResult.error) {
+      throw new Error(remindersResult.error.message);
+    }
 
     const quizIds = [...new Set(attempts.map((attempt) => String(attempt.quiz_id)))];
     const quizResult =
@@ -170,6 +185,13 @@ export async function GET(
           : null,
       })),
       overallMessages,
+      quizReminders: (remindersResult.data ?? []).map((row) => ({
+        id: String(row.id),
+        studentId: String(row.student_id),
+        quizId: String(row.quiz_id),
+        message: String(row.message),
+        createdAt: String(row.created_at),
+      })),
       attempts: attempts.map((attempt) => ({
         attemptId: String(attempt.id),
         quizId: String(attempt.quiz_id),
@@ -181,7 +203,11 @@ export async function GET(
         score: Number(attempt.score),
         totalQuestions: Number(attempt.total_questions),
         accuracyPct: Number(attempt.accuracy_pct),
+        starsEarned: Number(attempt.stars_earned),
         durationSeconds: Number(attempt.duration_seconds ?? 0),
+        wrongQuestionIds: Array.isArray(attempt.wrong_question_ids)
+          ? attempt.wrong_question_ids.map(String)
+          : [],
         completedAt: String(attempt.completed_at),
         messages: messagesByAttempt.get(String(attempt.id)) ?? [],
       })),

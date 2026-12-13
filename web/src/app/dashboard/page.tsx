@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BellRing,
   ChevronRight,
@@ -15,6 +15,7 @@ import { RequireUser } from "@/components/layout/require-user";
 import { StudentShell } from "@/components/layout/student-shell";
 import { EmojiMedallion, ProgressBar, StarTab } from "@/components/ui/bits";
 import { Sheet } from "@/components/ui/card";
+import { SelectInput } from "@/components/ui/field";
 import { StudentAchievementHighlight } from "@/components/student/student-achievement-highlight";
 import { ClassLeaderboards } from "@/components/student/class-leaderboards";
 import { TeacherCommentConversation } from "@/components/student/teacher-comment-conversation";
@@ -27,7 +28,43 @@ import {
   SUBJECT_META,
   type SubjectMeta,
 } from "@/lib/subjects";
-import { isStaffRole } from "@/lib/types";
+import {
+  isStaffRole,
+  type QuizReminder,
+  type QuizAttempt,
+  type SubjectId,
+  type TeacherCommentMessage,
+} from "@/lib/types";
+
+interface StudentDashboardAttempt {
+  attemptId: string;
+  quizId: string;
+  subject: SubjectId;
+  grade: number;
+  score: number;
+  totalQuestions: number;
+  accuracyPct: number;
+  starsEarned: number;
+  durationSeconds: number;
+  wrongQuestionIds: string[];
+  completedAt: string;
+  messages: TeacherCommentMessage[];
+}
+
+interface StudentDashboardDetails {
+  student: {
+    id: string;
+    username: string;
+    fullName: string;
+    avatarIcon: string;
+    grade: number;
+    className: string;
+    totalStars: number;
+  };
+  overallMessages: TeacherCommentMessage[];
+  quizReminders: QuizReminder[];
+  attempts: StudentDashboardAttempt[];
+}
 
 function SubjectPreview({ subject }: { subject: SubjectMeta }) {
   switch (subject.id) {
@@ -85,6 +122,7 @@ function SubjectPreview({ subject }: { subject: SubjectMeta }) {
 function DashboardContent() {
   const {
     currentUser,
+    users,
     quizzes,
     attempts,
     settings,
@@ -94,19 +132,124 @@ function DashboardContent() {
     dismissQuizReminder,
   } = useApp();
   const { showToast } = useToast();
+  const [selectedStudentId, setSelectedStudentId] = useState("");
+  const [studentDetails, setStudentDetails] =
+    useState<StudentDashboardDetails | null>(null);
+  const [studentViewLoading, setStudentViewLoading] = useState(false);
+  const [studentViewError, setStudentViewError] = useState<string | null>(null);
+  const isStaff = isStaffRole(currentUser?.role);
+
+  const loadStudentDetails = useCallback(async (studentId: string) => {
+    setStudentViewLoading(true);
+    setStudentViewError(null);
+    setStudentDetails(null);
+    try {
+      const response = await fetch(
+        `/api/admin/students/${encodeURIComponent(studentId)}/comments`,
+        { credentials: "same-origin" },
+      );
+      const payload = (await response.json().catch(() => null)) as
+        | (StudentDashboardDetails & { error?: string })
+        | null;
+      if (!response.ok) {
+        throw new Error(payload?.error ?? "Không thể tải giao diện học sinh.");
+      }
+      if (
+        !payload?.student ||
+        !Array.isArray(payload.overallMessages) ||
+        !Array.isArray(payload.attempts) ||
+        !Array.isArray(payload.quizReminders)
+      ) {
+        throw new Error("Máy chủ trả về dữ liệu học sinh không hợp lệ.");
+      }
+      setStudentDetails(payload);
+    } catch (error) {
+      setStudentViewError(
+        error instanceof Error
+          ? error.message
+          : "Không thể tải giao diện học sinh.",
+      );
+    } finally {
+      setStudentViewLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isStaff || !selectedStudentId) {
+      setStudentDetails(null);
+      setStudentViewError(null);
+      setStudentViewLoading(false);
+      return;
+    }
+    void loadStudentDetails(selectedStudentId);
+  }, [isStaff, loadStudentDetails, selectedStudentId]);
+
+  const studentOptions = useMemo(
+    () =>
+      users
+        .filter((user) => user.role === "student")
+        .sort(
+          (first, second) =>
+            first.grade - second.grade ||
+            first.className.localeCompare(second.className, "vi") ||
+            first.fullName.localeCompare(second.fullName, "vi"),
+        )
+        .map((student) => ({
+          value: student.id,
+          label: `${student.fullName} · Khối ${student.grade} · Lớp ${student.className}`,
+        })),
+    [users],
+  );
+
+  const selectedStudent = studentDetails?.student;
+  const viewUserId = selectedStudent?.id ?? currentUser?.id;
+  const viewGrade = selectedStudent?.grade ?? currentUser?.grade ?? 1;
+  const viewAttempts = useMemo<QuizAttempt[]>(
+    () =>
+      selectedStudent
+        ? studentDetails.attempts.map((attempt) => ({
+            id: attempt.attemptId,
+            userId: selectedStudent.id,
+            quizId: attempt.quizId,
+            grade: attempt.grade,
+            subject: attempt.subject,
+            score: attempt.score,
+            totalQuestions: attempt.totalQuestions,
+            accuracyPct: attempt.accuracyPct,
+            starsEarned: attempt.starsEarned,
+            durationSeconds: attempt.durationSeconds,
+            wrongQuestionIds: attempt.wrongQuestionIds,
+            completedAt: attempt.completedAt,
+          }))
+        : attempts.filter((attempt) => attempt.userId === currentUser?.id),
+    [attempts, currentUser?.id, selectedStudent, studentDetails],
+  );
+  const viewMessages = useMemo<TeacherCommentMessage[]>(
+    () =>
+      selectedStudent
+        ? [
+            ...studentDetails.overallMessages,
+            ...studentDetails.attempts.flatMap(
+              (attempt) => attempt.messages,
+            ),
+          ]
+        : teacherComments,
+    [selectedStudent, studentDetails, teacherComments],
+  );
+  const viewReminders = selectedStudent
+    ? studentDetails.quizReminders
+    : quizReminders;
   const progress = useMemo(
     () =>
-      currentUser
-        ? buildAllProgress(currentUser.id, currentUser.grade, quizzes, attempts)
+      viewUserId
+        ? buildAllProgress(viewUserId, viewGrade, quizzes, viewAttempts)
         : [],
-    [currentUser, quizzes, attempts],
+    [viewUserId, viewGrade, quizzes, viewAttempts],
   );
   const studentAttempts = useMemo(
     () =>
-      currentUser
-        ? attempts.filter((attempt) => attempt.userId === currentUser.id)
-        : [],
-    [attempts, currentUser],
+      viewAttempts,
+    [viewAttempts],
   );
   const achievementStats = useMemo(
     () => ({
@@ -115,9 +258,9 @@ function DashboardContent() {
       ).size,
       attemptsCount: studentAttempts.length,
       accuracyPct: weightedAccuracy(studentAttempts),
-      teacherFeedbackCount: teacherComments.filter(
+      teacherFeedbackCount: viewMessages.filter(
         (message) =>
-          message.studentId === currentUser?.id &&
+          message.studentId === viewUserId &&
           (message.authorRole === "admin" || message.authorRole === "teacher"),
       ).length,
       studySeconds: studentAttempts.reduce(
@@ -125,9 +268,9 @@ function DashboardContent() {
         0,
       ),
     }),
-    [studentAttempts, teacherComments, currentUser],
+    [studentAttempts, viewMessages, viewUserId],
   );
-  const currentGrade = currentUser?.grade ?? 1;
+  const currentGrade = viewGrade;
   const gradeOpen = settings.enabledGrades.includes(currentGrade);
   const visibleSubjects = SUBJECT_LIST.filter(
     (s) => settings.gradeSubjects[currentGrade]?.[s.id],
@@ -141,11 +284,11 @@ function DashboardContent() {
       ).length,
     0,
   );
-  const overallComments = teacherComments.filter(
+  const overallComments = viewMessages.filter(
     (comment) => comment.attemptId === null,
   );
   const attemptsWithFeedback = new Set(
-    teacherComments
+    viewMessages
       .filter(
         (comment) =>
           comment.attemptId !== null &&
@@ -154,19 +297,63 @@ function DashboardContent() {
       .map((comment) => comment.attemptId),
   );
 
+  const displayUser = selectedStudent
+    ? {
+        fullName: selectedStudent.fullName,
+        avatarIcon: selectedStudent.avatarIcon,
+        className: selectedStudent.className,
+        role: "student" as const,
+        totalStars: selectedStudent.totalStars,
+      }
+    : undefined;
+
   return (
-    <StudentShell>
+    <StudentShell displayUser={displayUser}>
+      {isStaff ? (
+        <Sheet className="mb-4 px-4 py-4">
+          <div className="grid gap-3 md:grid-cols-[minmax(0,420px)_1fr] md:items-end">
+            <SelectInput
+              label="Xem giao diện học sinh"
+              value={selectedStudentId}
+              onChange={setSelectedStudentId}
+              options={[
+                { value: "", label: "Giao diện mặc định" },
+                ...studentOptions,
+              ]}
+            />
+            <p className="text-[13px] font-semibold text-ink/55">
+              {selectedStudentId
+                ? "Chế độ xem chỉ đọc. Giáo viên không thể làm bài hoặc thay đổi dữ liệu học sinh."
+                : "Chưa chọn học sinh cụ thể. Đang dùng giao diện xem thử hiện tại."}
+            </p>
+          </div>
+          {studentViewLoading ? (
+            <p className="mt-2 text-[12px] font-bold text-indigo-600">
+              Đang tải giao diện học sinh…
+            </p>
+          ) : null}
+          {studentViewError ? (
+            <p role="alert" className="mt-2 text-[12px] font-bold text-err">
+              {studentViewError}
+            </p>
+          ) : null}
+        </Sheet>
+      ) : null}
       <StudentAchievementHighlight
-        studentName={currentUser?.fullName ?? "con"}
+        studentName={
+          selectedStudent?.fullName ?? currentUser?.fullName ?? "con"
+        }
         completedQuizzesCount={achievementStats.completedQuizzesCount}
         attemptsCount={achievementStats.attemptsCount}
-        starsCount={currentUser?.totalStars ?? 0}
+        starsCount={
+          selectedStudent?.totalStars ?? currentUser?.totalStars ?? 0
+        }
         accuracyPct={achievementStats.accuracyPct}
         teacherFeedbackCount={achievementStats.teacherFeedbackCount}
         studySeconds={achievementStats.studySeconds}
       />
 
-      {quizReminders.map((reminder) => {
+      {viewReminders.map((reminder) => {
         const quiz = quizzes.find((item) => item.id === reminder.quizId);
         const subject = quiz ? SUBJECT_META[quiz.subject] : null;
         return (
@@ -188,7 +375,7 @@ function DashboardContent() {
                   : reminder.message}
               </p>
             </div>
-            {quiz ? (
+            {quiz && !selectedStudent ? (
               <Link
                 href={`/quiz/${encodeURIComponent(quiz.id)}`}
                 className="inline-flex h-10 items-center rounded-xl bg-indigo-600 px-4 text-[13px] font-extrabold text-white transition-colors hover:bg-indigo-700"
@@ -196,31 +383,38 @@ function DashboardContent() {
                 Làm bài ngay
               </Link>
             ) : null}
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await dismissQuizReminder(reminder.id);
-                  showToast("Đã xác nhận lời nhắc.", "success");
-                } catch (error) {
-                  showToast(
-                    error instanceof Error
-                      ? error.message
-                      : "Không thể xác nhận lời nhắc.",
-                    "error",
-                  );
-                }
-              }}
-              className="grid size-10 place-items-center rounded-xl text-indigo-700 transition-colors hover:bg-indigo-100"
-              aria-label="Đã hiểu lời nhắc"
-            >
-              <X size={18} strokeWidth={2.5} aria-hidden />
-            </button>
+            {!selectedStudent ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await dismissQuizReminder(reminder.id);
+                    showToast("Đã xác nhận lời nhắc.", "success");
+                  } catch (error) {
+                    showToast(
+                      error instanceof Error
+                        ? error.message
+                        : "Không thể xác nhận lời nhắc.",
+                      "error",
+                    );
+                  }
+                }}
+                className="grid size-10 place-items-center rounded-xl text-indigo-700 transition-colors hover:bg-indigo-100"
+                aria-label="Đã hiểu lời nhắc"
+              >
+                <X size={18} strokeWidth={2.5} aria-hidden />
+              </button>
+            ) : null}
           </section>
         );
       })}
 
-      <ClassLeaderboards />
+      <ClassLeaderboards
+        grade={viewGrade}
+        className={
+          selectedStudent?.className ?? currentUser?.className ?? "1A"
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-2.5 rounded-[20px] bg-sheet px-3.5 py-3 md:gap-5 md:px-5 md:py-3.5">
         <span className="text-[12.5px] font-extrabold text-ink/55">
@@ -297,9 +491,9 @@ function DashboardContent() {
             const total = stat?.totalQuizzesCount ?? 0;
             const weak = stat?.weakQuestionIds.length ?? 0;
             const pct = total === 0 ? 0 : Math.round((completed / total) * 100);
-            const feedbackCount = attempts.filter(
+            const feedbackCount = viewAttempts.filter(
               (attempt) =>
-                attempt.userId === currentUser?.id &&
+                attempt.userId === viewUserId &&
                 attempt.subject === subject.id &&
                 attemptsWithFeedback.has(attempt.id),
             ).length;
@@ -307,7 +501,16 @@ function DashboardContent() {
             return (
               <Link
                 key={subject.id}
-                href={`/subjects/${subject.id}`}
+                href={
+                  selectedStudent
+                    ? "/dashboard"
+                    : `/subjects/${subject.id}`
+                }
+                onClick={(event) => {
+                  if (selectedStudent) event.preventDefault();
+                }}
+                aria-disabled={selectedStudent ? true : undefined}
+                tabIndex={selectedStudent ? -1 : undefined}
                 className="relative block rounded-card border border-ink/8 bg-white px-4.5 pt-5 pb-4 shadow-lift transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-raised md:px-6 md:pt-[22px] md:pb-[18px]"
               >
                 <StarTab
