@@ -2,6 +2,15 @@ import { errorResponse, staffUser } from "@/lib/server/auth";
 import { buildQuizTrackingStudent } from "@/lib/server/quiz-tracking";
 import { getSupabase } from "@/lib/server/supabase";
 
+interface TrackingComment {
+  id: string;
+  studentId: string;
+  attemptId: string | null;
+  authorRole: "student" | "admin" | "teacher";
+  message: string;
+  createdAt: string;
+}
+
 export async function GET(request: Request) {
   try {
     await staffUser();
@@ -27,7 +36,12 @@ export async function GET(request: Request) {
       );
     }
 
-    const [studentsResult, attemptsResult, sessionsResult] = await Promise.all([
+    const [
+      studentsResult,
+      attemptsResult,
+      sessionsResult,
+      remindersResult,
+    ] = await Promise.all([
       db
         .from("users")
         .select(
@@ -49,6 +63,10 @@ export async function GET(request: Request) {
         .from("quiz_tracking_sessions")
         .select("user_id, status, started_at, last_seen_at, completed_at")
         .eq("quiz_id", quizId),
+      db
+        .from("quiz_reminders")
+        .select("student_id")
+        .eq("quiz_id", quizId),
     ]);
     if (studentsResult.error) throw new Error(studentsResult.error.message);
     if (attemptsResult.error) throw new Error(attemptsResult.error.message);
@@ -56,6 +74,10 @@ export async function GET(request: Request) {
     const trackingAvailable = sessionsError?.code !== "PGRST205";
     if (sessionsResult.error && trackingAvailable) {
       throw new Error(sessionsResult.error.message);
+    }
+    const remindersError = remindersResult.error as { code?: string } | null;
+    if (remindersResult.error && remindersError?.code !== "PGRST205") {
+      throw new Error(remindersResult.error.message);
     }
 
     const latestAttempts = new Map<
@@ -74,44 +96,48 @@ export async function GET(request: Request) {
         session,
       ]),
     );
-    const attemptIds = [...latestAttempts.values()].map((attempt) =>
-      String(attempt.id),
+    const remindedStudentIds = new Set(
+      (remindersError?.code === "PGRST205"
+        ? []
+        : (remindersResult.data ?? [])
+      ).map((reminder) => String(reminder.student_id)),
+    );
+    const studentIds = (studentsResult.data ?? []).map((student) =>
+      String(student.id),
     );
     const commentsResult =
-      attemptIds.length > 0
+      studentIds.length > 0
         ? await db
             .from("student_comment_messages")
             .select(
               "id, student_id, attempt_id, author_role, message, created_at",
             )
-            .in("attempt_id", attemptIds)
+            .in("student_id", studentIds)
             .order("created_at")
             .order("id")
         : { data: [], error: null };
     if (commentsResult.error) throw new Error(commentsResult.error.message);
-    const messagesByAttempt = new Map<
-      string,
-      Array<{
-        id: string;
-        studentId: string;
-        attemptId: string;
-        authorRole: "student" | "admin" | "teacher";
-        message: string;
-        createdAt: string;
-      }>
-    >();
+    const messagesByAttempt = new Map<string, TrackingComment[]>();
+    const messagesByStudent = new Map<string, TrackingComment[]>();
     for (const row of commentsResult.data ?? []) {
       const attemptId = row.attempt_id ? String(row.attempt_id) : "";
-      if (!attemptId) continue;
-      const messages = messagesByAttempt.get(attemptId) ?? [];
-      messages.push({
+      const studentId = String(row.student_id);
+      const message: TrackingComment = {
         id: String(row.id),
-        studentId: String(row.student_id),
-        attemptId,
+        studentId,
+        attemptId: attemptId || null,
         authorRole: row.author_role,
         message: String(row.message),
         createdAt: String(row.created_at),
-      });
+      };
+      if (!attemptId) {
+        const messages = messagesByStudent.get(studentId) ?? [];
+        messages.push(message);
+        messagesByStudent.set(studentId, messages);
+        continue;
+      }
+      const messages = messagesByAttempt.get(attemptId) ?? [];
+      messages.push(message);
       messagesByAttempt.set(attemptId, messages);
     }
     const now = new Date();
@@ -123,6 +149,7 @@ export async function GET(request: Request) {
         grade: Number(quiz.grade),
       },
       trackingAvailable,
+      remindedStudentIds: [...remindedStudentIds],
       students: (studentsResult.data ?? []).map((student) => {
         const trackingStudent = buildQuizTrackingStudent(
           String(student.id),
@@ -140,7 +167,7 @@ export async function GET(request: Request) {
           ...trackingStudent,
           messages: trackingStudent.attemptId
             ? messagesByAttempt.get(trackingStudent.attemptId) ?? []
-            : [],
+            : messagesByStudent.get(String(student.id)) ?? [],
         };
       }),
     });

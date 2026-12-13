@@ -31,6 +31,7 @@ interface TrackingStudent extends QuizTrackingStudent {
 interface TrackingResponse {
   quiz: { id: string; title: string; grade: number };
   trackingAvailable?: boolean;
+  remindedStudentIds?: string[];
   students: TrackingStudent[];
 }
 
@@ -123,7 +124,9 @@ function TrackingContent() {
         if (!cancelled) {
           setTracking(payload);
           setReminderIds(new Set());
-          setRemindedStudentIds(new Set());
+          setRemindedStudentIds(
+            new Set(payload.remindedStudentIds ?? []),
+          );
         }
       } catch (loadError) {
         if (!cancelled) {
@@ -230,7 +233,7 @@ function TrackingContent() {
 
   const sendComment = async (
     studentId: string,
-    attemptId: string,
+    attemptId: string | null,
     message: string,
   ) => {
     const response = await fetch(
@@ -415,7 +418,6 @@ function TrackingContent() {
                       type="checkbox"
                       checked={reminderIds.has(student.id)}
                       onChange={() => toggleReminder(student.id)}
-                      disabled={student.status === "completed"}
                       aria-label={`Chọn ${student.fullName} để nhắc làm bài`}
                       className="mt-3 size-5 accent-indigo-600"
                     />
@@ -441,8 +443,7 @@ function TrackingContent() {
                         {student.username} · Lớp {student.className}
                       </p>
                     </div>
-                    {student.status !== "completed" ? (
-                      <Button
+                    <Button
                         size="sm"
                         variant={
                           remindedStudentIds.has(student.id)
@@ -468,8 +469,7 @@ function TrackingContent() {
                           : remindedStudentIds.has(student.id)
                             ? "Đã nhắc làm bài"
                             : "Nhắc làm bài"}
-                      </Button>
-                    ) : null}
+                    </Button>
                   </div>
 
                   {student.status === "completed" ? (
@@ -520,18 +520,26 @@ function TrackingContent() {
                     </div>
                   ) : null}
 
-                  {student.status === "completed" && student.attemptId ? (
-                    <TeacherCommentConversation
-                      title="Nhận xét lượt làm bài"
+                  <TeacherCommentConversation
+                      title={
+                        student.status === "completed"
+                          ? "Nhận xét lượt làm bài"
+                          : "Nhận xét học sinh"
+                      }
                       messages={student.messages ?? []}
                       viewer="staff"
                       canReply
                       onReply={(message) =>
-                        sendComment(student.id, student.attemptId!, message)
+                        sendComment(
+                          student.id,
+                          student.status === "completed"
+                            ? (student.attemptId ?? null)
+                            : null,
+                          message,
+                        )
                       }
                       className="mt-3 bg-sheet shadow-none"
-                    />
-                  ) : null}
+                  />
                 </article>
               );
             })}

@@ -81,7 +81,7 @@ export function ClassLeaderboards() {
   return (
     <section
       aria-labelledby="class-leaderboards-heading"
-      className="mb-4 rounded-card border border-[#f1d58a] bg-white p-3.5 shadow-lift md:p-5"
+      className="mt-5 mb-4 rounded-card border border-[#f1d58a] bg-white p-3.5 shadow-lift md:p-5"
     >
       <div className="mb-3.5 flex items-center gap-2.5">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#fff4d2] text-[22px]" aria-hidden>
