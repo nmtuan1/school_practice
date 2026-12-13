@@ -32,6 +32,7 @@ import {
   parseMatchingAnswer,
 } from "@/lib/answers";
 import { isStaffRole, type AnswerValue, type Question, type SpeechLang } from "@/lib/types";
+import { buildWeakReviewQuestions } from "@/lib/weak-review";
 
 /* Answer helpers live in @/lib/answers so the quiz player and result agree. */
 
@@ -123,12 +124,14 @@ function createOptionOrders(
   questions: Question[],
   shuffle: boolean,
   previousOrders: Record<string, string[]> = {},
+  questionKeys: string[] = questions.map((question) => question.id),
 ): Record<string, string[]> {
-  return questions.reduce<Record<string, string[]>>((orders, question) => {
+  return questions.reduce<Record<string, string[]>>((orders, question, index) => {
     if (question.type !== "multiple_choice") return orders;
 
+    const questionKey = questionKeys[index] ?? question.id;
     const optionIds = question.options.map((option) => option.id);
-    const previousOrder = previousOrders[question.id];
+    const previousOrder = previousOrders[questionKey];
     if (shuffle) {
       for (let i = optionIds.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -159,7 +162,7 @@ function createOptionOrders(
       }
     }
 
-    orders[question.id] = optionIds;
+    orders[questionKey] = optionIds;
     return orders;
   }, {});
 }
@@ -167,12 +170,14 @@ function createOptionOrders(
 function mergeOptionOrders(
   questions: Question[],
   savedOrders: Record<string, string[]>,
+  questionKeys: string[] = questions.map((question) => question.id),
 ): Record<string, string[]> {
-  const orders = createOptionOrders(questions, true, savedOrders);
-  for (const question of questions) {
-    const savedOrder = savedOrders[question.id];
+  const orders = createOptionOrders(questions, true, savedOrders, questionKeys);
+  for (const [index, question] of questions.entries()) {
+    const questionKey = questionKeys[index] ?? question.id;
+    const savedOrder = savedOrders[questionKey];
     if (isValidOptionOrder(question, savedOrder)) {
-      orders[question.id] = savedOrder;
+      orders[questionKey] = savedOrder;
     }
   }
   return orders;
@@ -374,21 +379,47 @@ function QuizContent() {
     [isEnglishQuiz, subject?.name],
   );
 
-  const weakIds = useMemo(() => {
-    if (!currentUser || !quiz) return new Set<string>();
-    return new Set(
-      attempts
-        .filter((a) => a.userId === currentUser.id && a.subject === quiz.subject)
-        .flatMap((a) => a.wrongQuestionIds),
-    );
+  const weakQuestionIdsByQuiz = useMemo(() => {
+    const wrongIdsByQuiz = new Map<string, Set<string>>();
+    if (!currentUser || !quiz) return wrongIdsByQuiz;
+    for (const attempt of attempts) {
+      if (
+        attempt.userId !== currentUser.id ||
+        attempt.subject !== quiz.subject ||
+        attempt.grade !== quiz.grade
+      ) {
+        continue;
+      }
+      const wrongIds = wrongIdsByQuiz.get(attempt.quizId) ?? new Set<string>();
+      attempt.wrongQuestionIds.forEach((id) => wrongIds.add(id));
+      wrongIdsByQuiz.set(attempt.quizId, wrongIds);
+    }
+    return wrongIdsByQuiz;
   }, [attempts, currentUser, quiz]);
 
-  const questions = useMemo(() => {
+  const questionEntries = useMemo(() => {
     if (!quiz) return [];
-    if (!weakMode) return quiz.questions;
-    const onlyWeak = quiz.questions.filter((q) => weakIds.has(q.id));
-    return onlyWeak.length > 0 ? onlyWeak : quiz.questions;
-  }, [quiz, weakMode, weakIds]);
+    if (weakMode) {
+      return buildWeakReviewQuestions(
+        quizzes,
+        quiz.subject,
+        quiz.grade,
+        weakQuestionIdsByQuiz,
+      );
+    }
+    return quiz.questions.map((question) => ({ quiz, question }));
+  }, [quizzes, quiz, weakMode, weakQuestionIdsByQuiz]);
+  const questions = useMemo(
+    () => questionEntries.map((entry) => entry.question),
+    [questionEntries],
+  );
+  const questionKeys = useMemo(
+    () =>
+      questionEntries.map(({ quiz: sourceQuiz, question: sourceQuestion }) =>
+        `${sourceQuiz.id}:${sourceQuestion.id}`,
+      ),
+    [questionEntries],
+  );
   const progressStorageKey =
     currentUser && quiz
       ? `school-practice:quiz-progress:v1:${currentUser.id}:${quiz.id}:${weakMode ? "weak" : "all"}`
@@ -425,8 +456,9 @@ function QuizContent() {
   const speechRequestRef = useRef(0);
 
   const question: Question | undefined = questions[index];
+  const questionKey = questionKeys[index] ?? question?.id;
   const displayedOptions = question
-    ? orderedOptions(question, optionOrders[question.id])
+    ? orderedOptions(question, questionKey ? optionOrders[questionKey] : undefined)
     : [];
 
   const saveOptionOrderHistory = useCallback(
@@ -458,10 +490,15 @@ function QuizContent() {
       }
     }
 
-    const orders = createOptionOrders(questions, true, previousOrders);
+    const orders = createOptionOrders(
+      questions,
+      true,
+      previousOrders,
+      questionKeys,
+    );
     saveOptionOrderHistory(orders);
     return orders;
-  }, [optionOrderHistoryKey, questions, saveOptionOrderHistory]);
+  }, [optionOrderHistoryKey, questions, questionKeys, saveOptionOrderHistory]);
 
   useEffect(() => {
     if (!progressStorageKey) return;
@@ -508,8 +545,8 @@ function QuizContent() {
             saved.phase !== "answering";
           if (hasProgress) {
             const restoredOrders = saved.optionOrders
-              ? mergeOptionOrders(questions, saved.optionOrders)
-              : createOptionOrders(questions, false);
+              ? mergeOptionOrders(questions, saved.optionOrders, questionKeys)
+              : createOptionOrders(questions, false, {}, questionKeys);
             setOptionOrders(restoredOrders);
             saveOptionOrderHistory(restoredOrders);
             restored = true;
@@ -538,6 +575,7 @@ function QuizContent() {
   }, [
     createNextOptionOrders,
     progressStorageKey,
+    questionKeys,
     questions,
     saveOptionOrderHistory,
   ]);
@@ -670,9 +708,9 @@ function QuizContent() {
   const letterKeys = useMemo(
     () =>
       question?.type === "fill_blank" && question.keypad === "letter"
-        ? buildLetterKeys(question.correctAnswer, question.id)
+        ? buildLetterKeys(question.correctAnswer, questionKey ?? question.id)
         : [],
-    [question],
+    [question, questionKey],
   );
   const matchingRightOptions = useMemo(
     () =>
@@ -725,17 +763,66 @@ function QuizContent() {
     const duration = Math.max(1, Math.round((Date.now() - startRef.current) / 1000));
 
     try {
-      await recordAttempt({
-        userId: currentUser.id,
-        quizId: quiz.id,
-        grade: quiz.grade,
-        subject: quiz.subject,
-        durationSeconds: duration,
-        answersSnapshot: answersRef.current,
-        questionIds: questions.map((item) => item.id),
-      });
+      if (weakMode) {
+        const groups = new Map<
+          string,
+          { sourceQuiz: typeof quiz; questionIds: string[]; answers: Record<string, string> }
+        >();
+        questionEntries.forEach(({ quiz: sourceQuiz, question: sourceQuestion }, index) => {
+          const group = groups.get(sourceQuiz.id) ?? {
+            sourceQuiz,
+            questionIds: [],
+            answers: {},
+          };
+          group.questionIds.push(sourceQuestion.id);
+          const answer = answersRef.current[questionKeys[index]];
+          if (answer !== undefined) group.answers[sourceQuestion.id] = answer;
+          groups.set(sourceQuiz.id, group);
+        });
+
+        const groupedAttempts = [...groups.values()];
+        let recordedDuration = 0;
+        for (const [groupIndex, group] of groupedAttempts.entries()) {
+          const groupDuration =
+            groupIndex === groupedAttempts.length - 1
+              ? duration - recordedDuration
+              : Math.floor(
+                  (duration * group.questionIds.length) / questions.length,
+                );
+          recordedDuration += groupDuration;
+          await recordAttempt({
+            userId: currentUser.id,
+            quizId: group.sourceQuiz.id,
+            grade: group.sourceQuiz.grade,
+            subject: group.sourceQuiz.subject,
+            durationSeconds: groupDuration,
+            answersSnapshot: group.answers,
+            questionIds: group.questionIds,
+          });
+        }
+      } else {
+        const answersSnapshot = Object.fromEntries(
+          questionEntries.flatMap(({ question: sourceQuestion }, index) => {
+            const answer = answersRef.current[questionKeys[index]];
+            return answer === undefined
+              ? []
+              : [[sourceQuestion.id, answer] as const];
+          }),
+        );
+        await recordAttempt({
+          userId: currentUser.id,
+          quizId: quiz.id,
+          grade: quiz.grade,
+          subject: quiz.subject,
+          durationSeconds: duration,
+          answersSnapshot,
+          questionIds: questionEntries.map((entry) => entry.question.id),
+        });
+      }
       clearSavedProgress();
-      router.push(`/quiz/${quiz.id}/result`);
+      router.push(
+        weakMode ? `/subjects/${quiz.subject}` : `/quiz/${quiz.id}/result`,
+      );
     } catch (error) {
       finishedRef.current = false;
       showToast(
@@ -747,11 +834,14 @@ function QuizContent() {
     clearSavedProgress,
     copy,
     currentUser,
+    questionEntries,
+    questionKeys,
     questions,
     quiz,
     recordAttempt,
     router,
     showToast,
+    weakMode,
   ]);
 
   if (!quiz || !subject || questions.length === 0) {
@@ -801,9 +891,9 @@ function QuizContent() {
     const ok = isCorrect(question, draft);
     // Score and the recorded answer come from the first submission only;
     // a retry helps learning but must not rewrite the attempt.
-    if (!(question.id in resultsRef.current)) {
-      resultsRef.current[question.id] = ok;
-      answersRef.current[question.id] = answerForSubmission(question, draft);
+    if (questionKey && !(questionKey in resultsRef.current)) {
+      resultsRef.current[questionKey] = ok;
+      answersRef.current[questionKey] = answerForSubmission(question, draft);
     }
     setPhase(ok ? "correct" : "wrong");
   };
@@ -914,7 +1004,7 @@ function QuizContent() {
             <div
               className="relative mt-2 flex min-h-[88px] max-h-[34dvh] flex-1 items-center justify-center gap-3 overflow-hidden rounded-control border border-ink/8 bg-sheet px-2 py-2 text-[24px] leading-none md:text-[32px]"
             >
-              {question.imageUrl && failedImageQuestionId !== question.id ? (
+              {question.imageUrl && failedImageQuestionId !== questionKey ? (
                 <Image
                   src={question.imageUrl}
                   alt={question.prompt}
@@ -922,7 +1012,7 @@ function QuizContent() {
                   sizes="(min-width: 768px) 820px, 100vw"
                   unoptimized
                   className="object-contain p-1.5 md:p-2"
-                  onError={() => setFailedImageQuestionId(question.id)}
+                  onError={() => setFailedImageQuestionId(questionKey ?? null)}
                 />
               ) : (
                 question.stage ||
@@ -1273,8 +1363,10 @@ function QuizContent() {
                               (item) => nextMatches[item.left] === item.right,
                             )
                           ) {
-                            resultsRef.current[question.id] = true;
-                            answersRef.current[question.id] = answer;
+                            if (questionKey) {
+                              resultsRef.current[questionKey] = true;
+                              answersRef.current[questionKey] = answer;
+                            }
                             setPhase("correct");
                           }
                         }}

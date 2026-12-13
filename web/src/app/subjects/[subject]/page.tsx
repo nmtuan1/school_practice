@@ -27,6 +27,7 @@ import { useToast } from "@/lib/toast";
 import { hasStaffComment, messagesForAttempt } from "@/lib/student-comments";
 import { getSubject } from "@/lib/subjects";
 import { isStaffRole } from "@/lib/types";
+import { buildWeakReviewQuestions } from "@/lib/weak-review";
 
 function SubjectContent() {
   const params = useParams<{ subject: string }>();
@@ -81,10 +82,21 @@ function SubjectContent() {
   const accuracy = weightedAccuracy(subjectAttempts);
   const stars = subjectAttempts.reduce((sum, a) => sum + a.starsEarned, 0);
   const completedQuizIds = new Set(subjectAttempts.map((a) => a.quizId));
-  const weakIds = [...new Set(subjectAttempts.flatMap((a) => a.wrongQuestionIds))];
-  const weakQuiz = subjectQuizzes.find((q) =>
-    q.questions.some((question) => weakIds.includes(question.id)),
-  );
+  const weakQuestionIdsByQuiz = new Map<string, Set<string>>();
+  for (const attempt of subjectAttempts) {
+    const quizWrongIds = weakQuestionIdsByQuiz.get(attempt.quizId) ?? new Set();
+    attempt.wrongQuestionIds.forEach((id) => quizWrongIds.add(id));
+    weakQuestionIdsByQuiz.set(attempt.quizId, quizWrongIds);
+  }
+  const weakReviewQuestions = currentUser
+    ? buildWeakReviewQuestions(
+        subjectQuizzes,
+        subject.id,
+        currentUser.grade,
+        weakQuestionIdsByQuiz,
+      )
+    : [];
+  const weakQuiz = weakReviewQuestions[0]?.quiz;
   const subjectEnabled = settings.grade1Subjects[subject.id];
   const isEnglishPractice = subject.id === "tieng-anh";
   const subjectLabel = isEnglishPractice ? "English" : subject.name;
@@ -184,7 +196,7 @@ function SubjectContent() {
         </div>
       </Slab>
 
-      {weakIds.length > 0 && weakQuiz ? (
+      {weakReviewQuestions.length > 0 && weakQuiz ? (
         <section className="mt-4 flex flex-wrap items-center gap-4 rounded-[20px] bg-star px-5 py-4 shadow-[0_4px_0_var(--color-star-edge)]">
           <span className="text-[30px] leading-none" aria-hidden>
             🎯
@@ -192,8 +204,8 @@ function SubjectContent() {
           <div className="min-w-0 flex-1">
             <h2 className="text-[18px] font-black md:text-[21px]">
               {isEnglishPractice
-                ? `${weakIds.length} questions to review`
-                : `${weakIds.length} câu bé từng làm sai`}
+                ? `${weakReviewQuestions.length} questions to review`
+                : `${weakReviewQuestions.length} câu bé từng làm sai`}
             </h2>
             <p className="mt-0.5 text-[13.5px] font-bold text-ink/70">
               {isEnglishPractice
@@ -207,8 +219,8 @@ function SubjectContent() {
           >
             <Button variant="ink" className="w-full md:w-auto" size="sm">
               {isEnglishPractice
-                ? `Practice these ${weakIds.length} questions`
-                : `Luyện lại ${weakIds.length} câu này`}
+                ? `Practice these ${weakReviewQuestions.length} questions`
+                : `Luyện lại ${weakReviewQuestions.length} câu này`}
               <Play size={15} strokeWidth={2.75} aria-hidden />
             </Button>
           </Link>
