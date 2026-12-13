@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { MessageCircle, Send } from "lucide-react";
+import { Check, MessageCircle, Pencil, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slab } from "@/components/ui/card";
 import { TextAreaInput } from "@/components/ui/field";
@@ -15,6 +15,7 @@ export function TeacherCommentConversation({
   viewer,
   canReply,
   onReply,
+  onEdit,
   emptyMessage = "Chưa có trao đổi. Gửi nhận xét đầu tiên để bắt đầu.",
   className = "",
 }: {
@@ -23,12 +24,17 @@ export function TeacherCommentConversation({
   viewer: "student" | "staff";
   canReply: boolean;
   onReply: (message: string) => Promise<void>;
+  onEdit?: (commentId: string, message: string) => Promise<void>;
   emptyMessage?: string;
   className?: string;
 }) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const { showToast } = useToast();
 
   const submitReply = async (event: React.FormEvent) => {
@@ -55,6 +61,33 @@ export function TeacherCommentConversation({
       );
     } finally {
       setSending(false);
+    }
+  };
+
+  const startEdit = (message: TeacherCommentMessage) => {
+    setEditingId(message.id);
+    setEditDraft(message.message);
+    setEditError(null);
+  };
+
+  const saveEdit = async () => {
+    const message = editDraft.trim();
+    if (!editingId || !message || editing || !onEdit) return;
+    setEditing(true);
+    setEditError(null);
+    try {
+      await onEdit(editingId, message);
+      setEditingId(null);
+      setEditDraft("");
+      showToast("Đã cập nhật nhận xét.", "success");
+    } catch (editFailure) {
+      setEditError(
+        editFailure instanceof Error
+          ? editFailure.message
+          : "Không thể cập nhật nhận xét.",
+      );
+    } finally {
+      setEditing(false);
     }
   };
 
@@ -90,13 +123,74 @@ export function TeacherCommentConversation({
                   <span className="text-[12px] font-extrabold">
                     {authorLabel}
                   </span>
-                  <span className="num text-[10.5px] font-semibold text-ink/45">
-                    {date.date} {date.time}
-                  </span>
+                  <div className="flex items-center gap-1">
+                    <span className="num text-[10.5px] font-semibold text-ink/45">
+                      {date.date} {date.time}
+                    </span>
+                    {viewer === "staff" &&
+                    !isStudentMessage &&
+                    onEdit &&
+                    editingId !== message.id ? (
+                      <button
+                        type="button"
+                        onClick={() => startEdit(message)}
+                        className="grid size-7 place-items-center rounded-lg text-ink/45 transition-colors hover:bg-white/70 hover:text-ink"
+                        aria-label="Sửa nhận xét"
+                      >
+                        <Pencil size={14} strokeWidth={2.5} aria-hidden />
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
-                <p className="mt-1 break-words whitespace-pre-wrap text-[13px] leading-relaxed font-semibold text-ink/80">
-                  {message.message}
-                </p>
+                {editingId === message.id ? (
+                  <div className="mt-2">
+                    <TextAreaInput
+                      label="Sửa nhận xét"
+                      value={editDraft}
+                      onChange={(event) => setEditDraft(event.target.value)}
+                      maxLength={2000}
+                      rows={3}
+                      className="text-[13px]"
+                    />
+                    {editError ? (
+                      <p
+                        role="alert"
+                        className="mt-1 text-[12px] font-bold text-err"
+                      >
+                        {editError}
+                      </p>
+                    ) : null}
+                    <div className="mt-2 flex justify-end gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={editing}
+                        onClick={() => {
+                          setEditingId(null);
+                          setEditDraft("");
+                          setEditError(null);
+                        }}
+                      >
+                        <X size={14} strokeWidth={2.5} aria-hidden />
+                        Hủy
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={editing || !editDraft.trim()}
+                        onClick={() => void saveEdit()}
+                      >
+                        <Check size={14} strokeWidth={2.5} aria-hidden />
+                        {editing ? "Đang lưu…" : "Lưu"}
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="mt-1 break-words whitespace-pre-wrap text-[13px] leading-relaxed font-semibold text-ink/80">
+                    {message.message}
+                  </p>
+                )}
               </div>
             );
           })}

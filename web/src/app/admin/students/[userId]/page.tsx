@@ -212,6 +212,41 @@ function StudentDetailContent() {
     });
   };
 
+  const editMessage = async (commentId: string, message: string) => {
+    const response = await fetch(
+      `/api/admin/students/${encodeURIComponent(studentId)}/comments`,
+      {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ commentId, message }),
+      },
+    );
+    const payload = (await response.json().catch(() => null)) as
+      | { message?: TeacherCommentMessage; error?: string }
+      | null;
+    if (!response.ok || !payload?.message) {
+      throw new Error(payload?.error ?? "Không thể cập nhật nhận xét.");
+    }
+    const updatedMessage = payload.message;
+
+    setDetails((current) => {
+      if (!current) return current;
+      const updateMessages = (messages: TeacherCommentMessage[]) =>
+        messages.map((item) =>
+          item.id === commentId ? updatedMessage : item,
+        );
+      return {
+        ...current,
+        overallMessages: updateMessages(current.overallMessages),
+        attempts: current.attempts.map((attempt) => ({
+          ...attempt,
+          messages: updateMessages(attempt.messages),
+        })),
+      };
+    });
+  };
+
   if (loading && !details) {
     return (
       <AdminShell>
@@ -302,6 +337,7 @@ function StudentDetailContent() {
           viewer="staff"
           canReply
           onReply={(message) => sendMessage(null, message)}
+          onEdit={editMessage}
         />
       </section>
 
@@ -385,6 +421,7 @@ function StudentDetailContent() {
                     onReply={(message) =>
                       sendMessage(attempt.attemptId, message)
                     }
+                    onEdit={editMessage}
                     className="mt-3 bg-sheet shadow-none"
                   />
                 </Slab>

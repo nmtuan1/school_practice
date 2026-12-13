@@ -248,3 +248,47 @@ export async function POST(
     return errorResponse(error);
   }
 }
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ userId: string }> },
+) {
+  try {
+    await staffUser();
+    const { userId } = await context.params;
+    if (!UUID_PATTERN.test(userId)) {
+      throw new ApiError("Thông tin học sinh không hợp lệ.", 400);
+    }
+
+    const body = await readJson(request);
+    const commentId =
+      typeof body.commentId === "string" ? body.commentId.trim() : "";
+    if (
+      !UUID_PATTERN.test(commentId) ||
+      typeof body.message !== "string" ||
+      body.message.trim().length === 0 ||
+      body.message.length > 2000
+    ) {
+      throw new ApiError("Thông tin nhận xét chỉnh sửa không hợp lệ.", 400);
+    }
+
+    const db = getSupabase();
+    await ensureStudent(db, userId);
+    const { data, error } = await db
+      .from("student_comment_messages")
+      .update({ message: body.message.trim() })
+      .eq("id", commentId)
+      .eq("student_id", userId)
+      .in("author_role", ["admin", "teacher"])
+      .select("id, student_id, attempt_id, author_role, message, created_at")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) {
+      throw new ApiError("Không tìm thấy nhận xét của giáo viên.", 404);
+    }
+
+    return Response.json({ message: toMessage(data) });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}

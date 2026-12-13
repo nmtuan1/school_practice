@@ -272,6 +272,48 @@ function TrackingContent() {
     );
   };
 
+  const editComment = async (commentId: string, message: string) => {
+    if (!tracking) return;
+    const student = tracking.students.find((item) =>
+      item.messages?.some((comment) => comment.id === commentId),
+    );
+    if (!student) {
+      throw new Error("Không tìm thấy nhận xét cần chỉnh sửa.");
+    }
+    const response = await fetch(
+      `/api/admin/students/${encodeURIComponent(student.id)}/comments`,
+      {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ commentId, message }),
+      },
+    );
+    const payload = (await response.json().catch(() => null)) as
+      | { message?: TeacherCommentMessage; error?: string }
+      | null;
+    if (!response.ok || !payload?.message) {
+      throw new Error(payload?.error ?? "Không thể cập nhật nhận xét.");
+    }
+    setTracking((current) =>
+      current
+        ? {
+            ...current,
+            students: current.students.map((item) =>
+              item.id === student.id
+                ? {
+                    ...item,
+                    messages: (item.messages ?? []).map((comment) =>
+                      comment.id === commentId ? payload.message! : comment,
+                    ),
+                  }
+                : item,
+            ),
+          }
+        : current,
+    );
+  };
+
   const toggleReminder = (studentId: string) => {
     setReminderIds((current) => {
       const next = new Set(current);
@@ -542,6 +584,7 @@ function TrackingContent() {
                           message,
                         )
                       }
+                      onEdit={editComment}
                       className="mt-3 bg-sheet shadow-none"
                   />
                 </article>
