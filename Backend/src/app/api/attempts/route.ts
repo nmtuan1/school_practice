@@ -172,6 +172,18 @@ export async function POST(request: Request) {
         trackingResult.error,
       );
     }
+    const reminderResult = await db
+      .from("quiz_reminders")
+      .update({ dismissed_at: new Date().toISOString() })
+      .eq("student_id", user.id)
+      .eq("quiz_id", quiz.id)
+      .is("dismissed_at", null);
+    if (reminderResult.error) {
+      console.error(
+        "Không thể xác nhận lời nhắc sau khi lưu kết quả:",
+        reminderResult.error,
+      );
+    }
     return Response.json({ attempt: toAttempt(row) }, { status: 201 });
   } catch (error) {
     return errorResponse(error);

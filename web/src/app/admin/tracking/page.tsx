@@ -11,7 +11,11 @@ import { SelectInput } from "@/components/ui/field";
 import { TeacherCommentConversation } from "@/components/student/teacher-comment-conversation";
 import { useApp } from "@/lib/store";
 import { useToast } from "@/lib/toast";
-import { ALL_GRADES, SUBJECT_LIST } from "@/lib/subjects";
+import {
+  ALL_GRADES,
+  SUBJECT_LIST,
+  SUBJECT_META,
+} from "@/lib/subjects";
 import { sortTrackingStudents } from "@/lib/tracking-sort";
 import type {
   QuizTrackingStatus,
@@ -196,7 +200,7 @@ function TrackingContent() {
         body: JSON.stringify({
           quizId: selectedQuiz.id,
           studentIds,
-          message: `Cô giáo nhắc con hoàn thành đề "${selectedQuiz.title}".`,
+          message: `Cô giáo nhắc con hoàn thành đề "${selectedQuiz.title}" trong môn ${SUBJECT_META[selectedQuiz.subject].name}.`,
         }),
       });
       const payload = (await response.json().catch(() => null)) as

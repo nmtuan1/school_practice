@@ -22,7 +22,11 @@ import { buildAllProgress, formatDate, weightedAccuracy } from "@/lib/scoring";
 import { hasStaffComment } from "@/lib/student-comments";
 import { useApp } from "@/lib/store";
 import { useToast } from "@/lib/toast";
-import { SUBJECT_LIST, type SubjectMeta } from "@/lib/subjects";
+import {
+  SUBJECT_LIST,
+  SUBJECT_META,
+  type SubjectMeta,
+} from "@/lib/subjects";
 import { isStaffRole } from "@/lib/types";
 
 function SubjectPreview({ subject }: { subject: SubjectMeta }) {
@@ -162,6 +166,7 @@ function DashboardContent() {
 
       {quizReminders.map((reminder) => {
         const quiz = quizzes.find((item) => item.id === reminder.quizId);
+        const subject = quiz ? SUBJECT_META[quiz.subject] : null;
         return (
           <section
             key={reminder.id}
@@ -176,13 +181,10 @@ function DashboardContent() {
                 Cô giáo nhắc con làm bài
               </p>
               <p className="mt-0.5 text-[13px] font-semibold text-indigo-900/75">
-                {reminder.message}
+                {quiz && subject
+                  ? `Cô giáo nhắc con hoàn thành đề "${quiz.title}" trong môn ${subject.name}.`
+                  : reminder.message}
               </p>
-              {quiz ? (
-                <p className="mt-1 text-[12px] font-bold text-indigo-700">
-                  {quiz.title}
-                </p>
-              ) : null}
             </div>
             {quiz ? (
               <Link

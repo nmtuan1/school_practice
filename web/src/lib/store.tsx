@@ -315,6 +315,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setState((previous) => ({
         ...previous,
         attempts: [result.attempt, ...previous.attempts],
+        quizReminders: previous.quizReminders.filter(
+          (reminder) => reminder.quizId !== result.attempt.quizId,
+        ),
         users: previous.users.map((user) =>
           user.id === result.attempt.userId
             ? {
