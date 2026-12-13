@@ -66,6 +66,7 @@ export function AdminSettingsContent({
   const [draftSettings, setDraftSettings] = useState<AppSettings>(settings);
   const [isSaving, setIsSaving] = useState(false);
   const [saveSucceeded, setSaveSucceeded] = useState(false);
+  const [selectedSubjectGrade, setSelectedSubjectGrade] = useState("1");
   const [form, setForm] = useState({
     fullName: "",
     username: "",
@@ -333,12 +334,31 @@ export function AdminSettingsContent({
 
           <div className="flex flex-col gap-4">
             <Slab className="px-5 py-5">
-            <h2 className="text-[18px] font-black">Môn học Lớp 1</h2>
+            <h2 className="text-[18px] font-black">Môn học theo khối</h2>
+            <p className="mt-1 text-[13px] font-semibold text-ink/55">
+              Chọn khối để bật hoặc tắt từng môn học cho toàn trường.
+            </p>
+            <div className="mt-3">
+              <SelectInput
+                label="Khối/Lớp"
+                value={selectedSubjectGrade}
+                onChange={setSelectedSubjectGrade}
+                options={ALL_GRADES.map((grade) => ({
+                  value: String(grade),
+                  label: `Lớp ${grade}`,
+                }))}
+              />
+            </div>
             <div className="mt-3 divide-y divide-ink/8">
               {SUBJECT_LIST.map((subject) => {
-                const checked = draftSettings.grade1Subjects[subject.id];
+                const grade = Number(selectedSubjectGrade);
+                const checked =
+                  draftSettings.gradeSubjects[grade]?.[subject.id] ?? false;
                 const count = quizzes.filter(
-                  (q) => q.subject === subject.id && q.grade === 1 && q.isPublished,
+                  (q) =>
+                    q.subject === subject.id &&
+                    q.grade === grade &&
+                    q.isPublished,
                 ).length;
                 return (
                   <div
@@ -361,13 +381,26 @@ export function AdminSettingsContent({
                     <Switch
                       checked={checked}
                       onChange={(next) =>
-                      setDraftSettings((current) => ({
-                        ...current,
-                        grade1Subjects: {
-                            ...current.grade1Subjects,
+                      setDraftSettings((current) => {
+                        const gradeSubjects = {
+                          ...current.gradeSubjects,
+                          [grade]: {
+                            ...current.gradeSubjects[grade],
                             [subject.id]: next,
-                        },
-                      }))
+                          },
+                        };
+                        return {
+                          ...current,
+                          gradeSubjects,
+                          grade1Subjects:
+                            grade === 1
+                              ? {
+                                  ...current.grade1Subjects,
+                                  [subject.id]: next,
+                                }
+                              : current.grade1Subjects,
+                        };
+                      })
                       }
                       label={`Mở môn ${subject.name}`}
                     />

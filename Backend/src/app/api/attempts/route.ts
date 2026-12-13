@@ -100,7 +100,7 @@ export async function POST(request: Request) {
     const settings = settingsFromRows(settingsResult.data ?? []);
     if (
       !settings.enabledGrades.includes(quiz.grade) ||
-      (quiz.grade === 1 && !settings.grade1Subjects[quiz.subject])
+      !settings.gradeSubjects[quiz.grade]?.[quiz.subject]
     ) {
       throw new ApiError("Nội dung này hiện đang tạm đóng.", 403);
     }

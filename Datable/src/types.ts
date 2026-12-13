@@ -177,6 +177,7 @@ export interface QuizPlayerConfig {
 export interface AppSettings {
   enabledGrades: number[];
   grade1Subjects: Record<SubjectId, boolean>;
+  gradeSubjects: Record<number, Record<SubjectId, boolean>>;
   quizPlayer: QuizPlayerConfig;
 }
 

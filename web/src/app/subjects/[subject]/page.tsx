@@ -97,7 +97,8 @@ function SubjectContent() {
       )
     : [];
   const weakQuiz = weakReviewQuestions[0]?.quiz;
-  const subjectEnabled = settings.grade1Subjects[subject.id];
+  const subjectEnabled =
+    settings.gradeSubjects[currentUser?.grade ?? 1]?.[subject.id] ?? false;
   const isEnglishPractice = subject.id === "tieng-anh";
   const subjectLabel = isEnglishPractice ? "English" : subject.name;
 

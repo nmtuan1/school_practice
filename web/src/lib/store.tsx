@@ -104,6 +104,7 @@ interface AppContextValue extends PersistedState {
   changePassword: (current: string, next: string) => Promise<string | null>;
   addQuiz: (input: NewQuizInput) => Promise<Quiz>;
   updateQuiz: (quizId: string, input: UpdateQuizInput) => Promise<Quiz>;
+  deleteQuiz: (quizId: string) => Promise<void>;
   recordAttempt: (
     attempt: Omit<
       QuizAttempt,
@@ -290,6 +291,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           body: JSON.stringify(input),
         },
       );
+
       setState((previous) => ({
         ...previous,
         quizzes: previous.quizzes.map((quiz) =>
@@ -297,6 +299,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ),
       }));
       return result.quiz;
+    },
+    [],
+  );
+
+  const deleteQuiz = useCallback<AppContextValue["deleteQuiz"]>(
+    async (quizId) => {
+      await apiRequest<{ ok: boolean }>(
+        `/api/admin/quizzes/${encodeURIComponent(quizId)}`,
+        { method: "DELETE" },
+      );
+      setState((previous) => ({
+        ...previous,
+        quizzes: previous.quizzes.filter((quiz) => quiz.id !== quizId),
+      }));
     },
     [],
   );
@@ -422,6 +438,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       changePassword,
       addQuiz,
       updateQuiz,
+      deleteQuiz,
       recordAttempt,
       updateSettings,
       addStudent,
@@ -440,6 +457,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       changePassword,
       addQuiz,
       updateQuiz,
+      deleteQuiz,
       recordAttempt,
       updateSettings,
       addStudent,

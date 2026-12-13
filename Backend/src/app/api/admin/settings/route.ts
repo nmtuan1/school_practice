@@ -12,6 +12,29 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function mergeGradeSubjects(
+  current: AppSettings["gradeSubjects"],
+  patch: Partial<AppSettings["gradeSubjects"]> | undefined,
+): AppSettings["gradeSubjects"] {
+  const merged = { ...current };
+  if (!patch) return merged;
+  for (const [grade, subjects] of Object.entries(patch)) {
+    const gradeNumber = Number(grade);
+    if (
+      Number.isInteger(gradeNumber) &&
+      gradeNumber >= 1 &&
+      gradeNumber <= 12 &&
+      isRecord(subjects)
+    ) {
+      merged[gradeNumber] = {
+        ...current[gradeNumber],
+        ...subjects,
+      };
+    }
+  }
+  return merged;
+}
+
 export async function PATCH(request: Request) {
   try {
     const staff = await staffUser();
@@ -22,9 +45,22 @@ export async function PATCH(request: Request) {
       .select("key, value");
     if (readError) throw new Error(readError.message);
     const current = settingsFromRows(rows ?? []);
+    const nextGrade1Subjects = {
+      ...current.grade1Subjects,
+      ...patch.grade1Subjects,
+    };
+    const nextGradeSubjects = mergeGradeSubjects(
+      current.gradeSubjects,
+      patch.gradeSubjects,
+    );
+    nextGradeSubjects[1] = {
+      ...nextGradeSubjects[1],
+      ...nextGrade1Subjects,
+    };
     const next: AppSettings = {
       enabledGrades: patch.enabledGrades ?? current.enabledGrades,
-      grade1Subjects: { ...current.grade1Subjects, ...patch.grade1Subjects },
+      grade1Subjects: nextGrade1Subjects,
+      gradeSubjects: nextGradeSubjects,
       quizPlayer: { ...current.quizPlayer, ...patch.quizPlayer },
     };
 
@@ -39,6 +75,16 @@ export async function PATCH(request: Request) {
       SUBJECT_CODES.some(
         (subject) => typeof next.grade1Subjects[subject] !== "boolean",
       ) ||
+      !isRecord(next.gradeSubjects) ||
+      Array.from({ length: 12 }, (_, index) => index + 1).some((grade) => {
+        const subjects = next.gradeSubjects[grade];
+        return (
+          !isRecord(subjects) ||
+          SUBJECT_CODES.some(
+            (subject) => typeof subjects[subject] !== "boolean",
+          )
+        );
+      }) ||
       typeof next.quizPlayer.showTimer !== "boolean" ||
       typeof next.quizPlayer.allowHint !== "boolean" ||
       typeof next.quizPlayer.enableTts !== "boolean" ||
@@ -61,6 +107,16 @@ export async function PATCH(request: Request) {
       values.push({
         key: "grade_1_subjects",
         value: next.grade1Subjects,
+        updated_by: staff.id,
+      });
+    }
+    if (
+      patch.gradeSubjects !== undefined ||
+      patch.grade1Subjects !== undefined
+    ) {
+      values.push({
+        key: "grade_subjects",
+        value: next.gradeSubjects,
         updated_by: staff.id,
       });
     }

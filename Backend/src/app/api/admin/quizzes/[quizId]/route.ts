@@ -52,3 +52,53 @@ export async function PATCH(
     return errorResponse(error);
   }
 }
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ quizId: string }> },
+) {
+  try {
+    await staffUser();
+    const { quizId } = await context.params;
+    const db = getSupabase();
+
+    const { data: attempt, error: attemptError } = await db
+      .from("quiz_attempts")
+      .select("id")
+      .eq("quiz_id", quizId)
+      .limit(1)
+      .maybeSingle();
+    if (attemptError) {
+      throw new Error(
+        `Không thể kiểm tra lượt làm bài: ${attemptError.message}`,
+      );
+    }
+    if (attempt) {
+      throw new ApiError(
+        "Không thể xóa bộ đề đã có học sinh làm. Hãy giữ lại để bảo toàn lịch sử học tập.",
+        409,
+      );
+    }
+
+    const { data, error } = await db
+      .from("quizzes")
+      .delete()
+      .eq("id", quizId)
+      .select("id")
+      .maybeSingle();
+    if (error) {
+      if (error.code === "23503") {
+        throw new ApiError(
+          "Không thể xóa bộ đề đã có dữ liệu liên quan.",
+          409,
+        );
+      }
+      throw new Error(`Không thể xóa bộ đề: ${error.message}`);
+    }
+    if (!data) throw new ApiError("Không tìm thấy bộ đề.", 404);
+
+    return Response.json({ ok: true });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}

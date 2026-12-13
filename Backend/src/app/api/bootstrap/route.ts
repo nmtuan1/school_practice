@@ -124,10 +124,9 @@ export async function GET() {
           (row) =>
             isStaff ||
             (settings.enabledGrades.includes(user.grade) &&
-              (user.grade !== 1 ||
-                settings.grade1Subjects[
-                  row.subject as keyof typeof settings.grade1Subjects
-                ])),
+              settings.gradeSubjects[user.grade]?.[
+                row.subject as keyof typeof settings.grade1Subjects
+              ]),
         )
         .map((row) => toQuiz(row)),
       attempts: (attemptResult.data ?? []).map((row) => toAttempt(row)),

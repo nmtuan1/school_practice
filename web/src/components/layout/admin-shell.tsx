@@ -80,7 +80,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       </header>
 
       <div className="mx-auto flex w-full max-w-[1320px] flex-col px-4 pb-16 md:flex-row md:gap-6 md:px-8">
-        <aside className="md:w-[236px] md:shrink-0">
+        <aside className="md:sticky md:top-6 md:self-start md:h-fit md:w-[236px] md:shrink-0">
           <nav className="flex gap-2 overflow-x-auto pb-1 no-scrollbar md:flex-col md:gap-1">
             {NAV.map(({ href, label, icon: Icon }) => {
               const active = pathname === href.split("#")[0];

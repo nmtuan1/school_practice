@@ -268,17 +268,40 @@ export function settingsFromRows(rows: JsonRecord[]): AppSettings {
   const values = new Map(rows.map((row) => [String(row.key), row.value]));
   const enabledGrades = values.get("enabled_grades");
   const grade1Subjects = values.get("grade_1_subjects");
+  const gradeSubjectsValue = values.get("grade_subjects");
   const rawQuizPlayer = values.get("quiz_player_config");
   const quizPlayer = isRecord(rawQuizPlayer) ? rawQuizPlayer : {};
   const settings = { ...DEFAULT_SETTINGS };
+  const rawGrade1Subjects = isRecord(gradeSubjectsValue)
+    ? gradeSubjectsValue["1"]
+    : undefined;
+  const gradeSubjects = Object.fromEntries(
+    Array.from({ length: 12 }, (_, index) => {
+      const grade = index + 1;
+      const raw = isRecord(gradeSubjectsValue)
+        ? gradeSubjectsValue[String(grade)]
+        : undefined;
+      return [
+        grade,
+        {
+          ...settings.gradeSubjects[grade],
+          ...(isRecord(raw) ? raw : {}),
+        },
+      ];
+    }),
+  ) as AppSettings["gradeSubjects"];
+  if (isRecord(grade1Subjects) && !isRecord(rawGrade1Subjects)) {
+    gradeSubjects[1] = {
+      ...gradeSubjects[1],
+      ...grade1Subjects,
+    };
+  }
   return {
     enabledGrades: Array.isArray(enabledGrades)
       ? enabledGrades.map(Number).filter((grade) => grade >= 1 && grade <= 12)
       : [...settings.enabledGrades],
-    grade1Subjects: {
-      ...settings.grade1Subjects,
-      ...(isRecord(grade1Subjects) ? grade1Subjects : {}),
-    },
+    grade1Subjects: gradeSubjects[1],
+    gradeSubjects,
     quizPlayer: {
       showTimer:
         typeof quizPlayer.show_timer === "boolean"

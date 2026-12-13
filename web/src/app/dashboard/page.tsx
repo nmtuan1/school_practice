@@ -127,15 +127,17 @@ function DashboardContent() {
     }),
     [studentAttempts, teacherComments, currentUser],
   );
-  const grade1Open = settings.enabledGrades.includes(1);
+  const currentGrade = currentUser?.grade ?? 1;
+  const gradeOpen = settings.enabledGrades.includes(currentGrade);
   const visibleSubjects = SUBJECT_LIST.filter(
-    (s) => settings.grade1Subjects[s.id],
+    (s) => settings.gradeSubjects[currentGrade]?.[s.id],
   );
   const totalQuizCount = visibleSubjects.reduce(
     (sum, s) =>
       sum +
       quizzes.filter(
-        (q) => q.subject === s.id && q.grade === 1 && q.isPublished,
+        (q) =>
+          q.subject === s.id && q.grade === currentGrade && q.isPublished,
       ).length,
     0,
   );
@@ -224,14 +226,14 @@ function DashboardContent() {
         <span className="text-[12.5px] font-extrabold text-ink/55">
           Khối đang mở
         </span>
-        {grade1Open ? (
+        {gradeOpen ? (
           <span className="flex h-[52px] w-[86px] flex-col items-center justify-center rounded-control border-[1.5px] border-[#2563eb] bg-toan text-[15px] font-extrabold text-ink shadow-[0_4px_0_#2563eb]">
-            Lớp 1
+            Lớp {currentGrade}
             <span className="text-[10px] text-ink/75">Đang học</span>
           </span>
         ) : (
           <span className="text-[13px] font-bold text-ink/60">
-            Lớp 1 đang tạm đóng
+            Lớp {currentGrade} đang tạm đóng
           </span>
         )}
         <span className="text-[12.5px] font-semibold text-ink/50">
@@ -258,13 +260,15 @@ function DashboardContent() {
       ) : null}
 
       <div className="mt-7 mb-3.5 flex flex-col items-start gap-1 md:flex-row md:items-end md:justify-between md:gap-4">
-        <h2 className="text-[22px] font-black md:text-[26px]">Các môn của Lớp 1</h2>
+        <h2 className="text-[22px] font-black md:text-[26px]">
+          Các môn của Lớp {currentGrade}
+        </h2>
         <span className="num text-[13px] font-semibold text-ink/55 md:text-[13.5px]">
           {visibleSubjects.length} môn · {totalQuizCount} bài luyện tập
         </span>
       </div>
 
-      {visibleSubjects.length === 0 || !grade1Open ? (
+      {visibleSubjects.length === 0 || !gradeOpen ? (
         <Sheet className="flex flex-col items-center gap-3 px-6 py-12 text-center">
           <Image
             src="/owl-mascot.svg"
@@ -275,10 +279,12 @@ function DashboardContent() {
             className="size-[72px]"
           />
           <p className="text-[17px] font-extrabold">
-            {!grade1Open ? "Lớp 1 đang tạm đóng" : "Chưa có môn nào được mở"}
+            {!gradeOpen
+              ? `Lớp ${currentGrade} đang tạm đóng`
+              : "Chưa có môn nào được mở"}
           </p>
           <p className="text-[14px] font-semibold text-ink/60">
-            {!grade1Open
+            {!gradeOpen
               ? "Thầy cô đã tạm đóng khối này trong phần cài đặt."
               : "Thầy cô cần bật môn học trong phần cài đặt."}
           </p>
@@ -315,7 +321,7 @@ function DashboardContent() {
                       {subject.name}
                     </h3>
                     <p className="mt-1 text-[13.5px] font-bold text-ink/55">
-                      Học kỳ 1 · Lớp 1
+                      Học kỳ 1 · Lớp {currentGrade}
                     </p>
                   </div>
                 </div>

@@ -173,7 +173,7 @@ function validateDraft(quiz: Quiz): string[] {
 }
 
 function QuizManagementContent() {
-  const { quizzes, hydrated, updateQuiz } = useApp();
+  const { quizzes, hydrated, updateQuiz, deleteQuiz } = useApp();
   const { showToast } = useToast();
   const [subjectFilter, setSubjectFilter] = useState("");
   const [gradeFilter, setGradeFilter] = useState("");
@@ -181,6 +181,7 @@ function QuizManagementContent() {
   const [draft, setDraft] = useState<Quiz | null>(null);
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [newQuestionType, setNewQuestionType] =
     useState<QuestionType>("multiple_choice");
@@ -331,6 +332,34 @@ function QuizManagementContent() {
       setErrors([message]);
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const removeQuiz = async () => {
+    if (!draft || isDeleting) return;
+    if (
+      !window.confirm(
+        `Xóa bộ đề “${draft.title}”? Hành động này không thể hoàn tác.`,
+      )
+    ) {
+      return;
+    }
+
+    setIsDeleting(true);
+    try {
+      await deleteQuiz(draft.id);
+      setSelectedQuizId("");
+      setDraft(null);
+      setIsDirty(false);
+      setErrors([]);
+      showToast(`Đã xóa bộ đề “${draft.title}”.`, "success");
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : "Không thể xóa bộ đề.",
+        "error",
+      );
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -878,14 +907,26 @@ function QuizManagementContent() {
               <Helper>
                 Mã đề và mã các câu hiện có được giữ nguyên khi lưu.
               </Helper>
-              <Button
-                type="button"
-                onClick={saveDraft}
-                disabled={!isDirty || isSaving}
-              >
-                <Save size={17} />
-                {isSaving ? "Đang lưu..." : "Lưu thay đổi"}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => void removeQuiz()}
+                  disabled={isDeleting || isSaving}
+                  className="border-err/25 text-err hover:border-err/45 hover:bg-err/5"
+                >
+                  <Trash2 size={17} />
+                  {isDeleting ? "Đang xóa..." : "Xóa bộ đề"}
+                </Button>
+                <Button
+                  type="button"
+                  onClick={saveDraft}
+                  disabled={!isDirty || isSaving || isDeleting}
+                >
+                  <Save size={17} />
+                  {isSaving ? "Đang lưu..." : "Lưu thay đổi"}
+                </Button>
+              </div>
             </div>
           </>
         ) : hydrated && quizzes.length > 0 ? (
