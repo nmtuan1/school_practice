@@ -10,6 +10,7 @@ import {
   CircleAlert,
   CircleHelp,
   Delete,
+  LoaderCircle,
   RotateCcw,
   Timer,
   Trophy,
@@ -351,6 +352,8 @@ function QuizContent() {
             previewComplete:
               "Teacher preview complete. This practice run was not saved.",
             resultSaveFailure: "Could not save your result.",
+            updatingResult: "Updating result...",
+            resultSent: "Result submitted.",
           }
         : {
             missingPractice: "Không tìm thấy bài luyện tập",
@@ -407,6 +410,8 @@ function QuizContent() {
               "Thiết bị chưa có giọng đọc tiếng Việt. Hãy cài hoặc bật giọng đọc Tiếng Việt trong cài đặt giọng nói của thiết bị.",
             previewComplete: "Đã hoàn thành lượt xem thử. Kết quả không được lưu.",
             resultSaveFailure: "Không thể lưu kết quả.",
+            updatingResult: "Đang cập nhật kết quả...",
+            resultSent: "Đã gửi kết quả.",
           },
     [isEnglishQuiz, subject?.name],
   );
@@ -463,6 +468,7 @@ function QuizContent() {
   const [index, setIndex] = useState(0);
   const [draft, setDraft] = useState<AnswerValue | null>(null);
   const [phase, setPhase] = useState<"answering" | "correct" | "wrong">("answering");
+  const [isSubmittingResult, setIsSubmittingResult] = useState(false);
   const [optionOrders, setOptionOrders] = useState<Record<string, string[]>>({});
   const [selectedMatchingLeft, setSelectedMatchingLeft] = useState<string | null>(null);
   const [matchingWrong, setMatchingWrong] = useState<{
@@ -784,6 +790,7 @@ function QuizContent() {
   const finish = useCallback(async () => {
     if (!quiz || !currentUser || finishedRef.current) return;
     finishedRef.current = true;
+    setIsSubmittingResult(true);
 
     if (isStaffRole(currentUser.role)) {
       clearSavedProgress();
@@ -795,6 +802,7 @@ function QuizContent() {
     const duration = Math.max(1, Math.round((Date.now() - startRef.current) / 1000));
 
     try {
+      showToast(copy.updatingResult, "info");
       if (weakMode) {
         const groups = new Map<
           string,
@@ -852,11 +860,13 @@ function QuizContent() {
         });
       }
       clearSavedProgress();
+      showToast(copy.resultSent, "success");
       router.push(
         weakMode ? `/subjects/${quiz.subject}` : `/quiz/${quiz.id}/result`,
       );
     } catch (error) {
       finishedRef.current = false;
+      setIsSubmittingResult(false);
       showToast(
         error instanceof Error ? error.message : copy.resultSaveFailure,
         "error",
@@ -1518,13 +1528,29 @@ function QuizContent() {
                     {question.explanation}
                   </p>
                   <div className="mt-2.5 flex flex-col gap-2 md:flex-row md:items-center">
-                    <Button onClick={next} size="md" className="md:h-[52px]">
-                      {isLast ? copy.seeResults : copy.nextQuestion}
-                      {isLast ? (
+                    <Button
+                      onClick={next}
+                      size="md"
+                      className="md:h-[52px]"
+                      disabled={isSubmittingResult}
+                    >
+                      {isSubmittingResult ? (
+                        <LoaderCircle
+                          size={18}
+                          strokeWidth={2.5}
+                          className="animate-spin"
+                          aria-hidden
+                        />
+                      ) : isLast ? (
                         <Trophy size={18} strokeWidth={2.5} aria-hidden />
                       ) : (
                         <ArrowRight size={18} strokeWidth={2.75} aria-hidden />
                       )}
+                      {isSubmittingResult
+                        ? copy.updatingResult
+                        : isLast
+                          ? copy.seeResults
+                          : copy.nextQuestion}
                     </Button>
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                       <Button
@@ -1586,9 +1612,31 @@ function QuizContent() {
                   )}
                   <div className="mt-2.5 flex flex-col gap-2 md:flex-row md:items-center">
                     {revealed ? (
-                      <Button onClick={next} size="md" className="md:h-[52px]">
-                        {isLast ? copy.seeResults : copy.nextQuestion}
-                        <ArrowRight size={18} strokeWidth={2.75} aria-hidden />
+                      <Button
+                        onClick={next}
+                        size="md"
+                        className="md:h-[52px]"
+                        disabled={isSubmittingResult}
+                      >
+                        {isSubmittingResult ? (
+                          <LoaderCircle
+                            size={18}
+                            strokeWidth={2.5}
+                            className="animate-spin"
+                            aria-hidden
+                          />
+                        ) : (
+                          <ArrowRight
+                            size={18}
+                            strokeWidth={2.75}
+                            aria-hidden
+                          />
+                        )}
+                        {isSubmittingResult
+                          ? copy.updatingResult
+                          : isLast
+                            ? copy.seeResults
+                            : copy.nextQuestion}
                       </Button>
                     ) : (
                       <>

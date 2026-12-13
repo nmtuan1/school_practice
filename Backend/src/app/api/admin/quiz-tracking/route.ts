@@ -84,11 +84,15 @@ export async function GET(request: Request) {
       string,
       (typeof attemptsResult.data)[number]
     >();
+    const attemptIdsByStudent = new Map<string, string[]>();
     for (const attempt of attemptsResult.data ?? []) {
       const studentId = String(attempt.user_id);
       if (!latestAttempts.has(studentId)) {
         latestAttempts.set(studentId, attempt);
       }
+      const attemptIds = attemptIdsByStudent.get(studentId) ?? [];
+      attemptIds.push(String(attempt.id));
+      attemptIdsByStudent.set(studentId, attemptIds);
     }
     const sessions = new Map(
       (trackingAvailable ? (sessionsResult.data ?? []) : []).map((session) => [
@@ -151,11 +155,21 @@ export async function GET(request: Request) {
       trackingAvailable,
       remindedStudentIds: [...remindedStudentIds],
       students: (studentsResult.data ?? []).map((student) => {
+        const studentId = String(student.id);
         const trackingStudent = buildQuizTrackingStudent(
-          String(student.id),
-          latestAttempts.get(String(student.id)),
-          sessions.get(String(student.id)),
+          studentId,
+          latestAttempts.get(studentId),
+          sessions.get(studentId),
           now,
+        );
+        const studentMessages =
+          messagesByStudent.get(studentId) ?? [];
+        const attemptMessages = (attemptIdsByStudent.get(studentId) ?? [])
+          .flatMap((attemptId) => messagesByAttempt.get(attemptId) ?? []);
+        const messages = [...studentMessages, ...attemptMessages].sort(
+          (first, second) =>
+            first.createdAt.localeCompare(second.createdAt) ||
+            first.id.localeCompare(second.id),
         );
         return {
           id: String(student.id),
@@ -165,9 +179,7 @@ export async function GET(request: Request) {
           className: String(student.class_name),
           avatarIcon: String(student.avatar_icon),
           ...trackingStudent,
-          messages: trackingStudent.attemptId
-            ? messagesByAttempt.get(trackingStudent.attemptId) ?? []
-            : messagesByStudent.get(String(student.id)) ?? [],
+          messages,
         };
       }),
     });
