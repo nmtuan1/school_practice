@@ -17,13 +17,9 @@ export function isAllowedImageUrl(value: string): boolean {
     const url = new URL(value);
     return (
       url.protocol === "https:" &&
-      url.hostname.endsWith(".supabase.co") &&
-      url.pathname.startsWith("/storage/v1/object/public/") &&
+      Boolean(url.hostname) &&
       !url.username &&
-      !url.password &&
-      !url.search &&
-      !url.hash &&
-      url.pathname.split("/").filter(Boolean).length >= 6
+      !url.password
     );
   } catch {
     return false;

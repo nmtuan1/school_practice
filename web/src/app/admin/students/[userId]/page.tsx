@@ -234,7 +234,7 @@ function StudentDetailContent() {
               <RefreshCw size={15} aria-hidden />
               Thử lại
             </Button>
-            <Link href="/admin/settings#students">
+            <Link href="/admin/students">
               <Button size="sm" variant="ghost">
                 Quay lại danh sách
               </Button>
@@ -250,7 +250,7 @@ function StudentDetailContent() {
   return (
     <AdminShell>
       <Link
-        href="/admin/settings#students"
+        href="/admin/students"
         className="inline-flex h-10 items-center gap-2 rounded-lg px-2 text-[13px] font-extrabold text-ink/65 hover:bg-ink/5 hover:text-ink"
       >
         <ArrowLeft size={16} strokeWidth={2.5} aria-hidden />

@@ -34,27 +34,28 @@ afterEach(() => {
 });
 
 describe("quiz image server validation", () => {
-  it("allows local images and only public URLs from the configured project bucket", () => {
+  it("allows local images and public HTTPS URLs", () => {
     process.env.SUPABASE_STORAGE_BUCKET = "test-bucket";
     process.env.SUPABASE_URL = "https://project.supabase.co";
 
     expect(isAllowedQuizImageUrl("/images/g1/math/apple.png")).toBe(true);
     expect(
       isAllowedQuizImageUrl(
-        "https://project.supabase.co/storage/v1/object/public/test-bucket/apple.png",
+        "https://images.example.com/photos/apple.png?size=large",
       ),
     ).toBe(true);
     expect(
       isAllowedQuizImageUrl(
-        "https://other.supabase.co/storage/v1/object/public/test-bucket/apple.png",
+        "http://images.example.com/apple.png",
       ),
     ).toBe(false);
     expect(isAllowedQuizImageUrl("/images/../private.png")).toBe(false);
     expect(
       isAllowedQuizImageUrl(
-        "https://project.supabase.co/storage/v1/object/public/test-bucket/",
+        "https://user:password@images.example.com/apple.png",
       ),
     ).toBe(false);
+    expect(isAllowedQuizImageUrl("javascript:alert(1)")).toBe(false);
   });
 
   it("checks actual image signatures and rejects unsupported uploads", () => {

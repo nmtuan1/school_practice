@@ -26,6 +26,7 @@ import {
 } from "@/components/admin/student-analytics-charts";
 import { useToast } from "@/lib/toast";
 import { useApp } from "@/lib/store";
+import type { AppSettings } from "@/lib/types";
 import { formatLastLogin } from "@/lib/format-last-login";
 import {
   buildClassRankings,
@@ -40,7 +41,11 @@ interface StudentActivityRecord {
   accuracyPct: number | null;
 }
 
-function AdminSettingsContent() {
+export function AdminSettingsContent({
+  studentsOnly = false,
+}: {
+  studentsOnly?: boolean;
+}) {
   const {
     settings,
     updateSettings,
@@ -58,6 +63,9 @@ function AdminSettingsContent() {
   const [chartClassFilter, setChartClassFilter] = useState("all");
   const [progressLoading, setProgressLoading] = useState(true);
   const [progressError, setProgressError] = useState<string | null>(null);
+  const [draftSettings, setDraftSettings] = useState<AppSettings>(settings);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveSucceeded, setSaveSucceeded] = useState(false);
   const [form, setForm] = useState({
     fullName: "",
     username: "",
@@ -160,40 +168,61 @@ function AdminSettingsContent() {
   }, []);
 
   useEffect(() => {
-    void loadStudentProgress();
-  }, [loadStudentProgress]);
+    setDraftSettings(settings);
+  }, [settings]);
 
-  const saveSettings = async (patch: Parameters<typeof updateSettings>[0]) => {
+  useEffect(() => {
+    if (studentsOnly) {
+      void loadStudentProgress();
+    }
+  }, [studentsOnly, loadStudentProgress]);
+
+  const hasUnsavedChanges = useMemo(
+    () => JSON.stringify(draftSettings) !== JSON.stringify(settings),
+    [draftSettings, settings],
+  );
+
+  useEffect(() => {
+    if (hasUnsavedChanges) {
+      setSaveSucceeded(false);
+    }
+  }, [hasUnsavedChanges]);
+
+  const saveSettings = async () => {
+    if (!hasUnsavedChanges || isSaving) return;
+    setIsSaving(true);
     try {
-      await updateSettings(patch);
-      return true;
+      await updateSettings(draftSettings);
+      setSaveSucceeded(true);
+      showToast("Đã lưu cài đặt.", "success");
     } catch (error) {
       showToast(
         error instanceof Error ? error.message : "Không thể lưu cài đặt.",
         "error",
       );
-      return false;
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  const toggleGrade = async (grade: number) => {
-    const enabled = settings.enabledGrades.includes(grade);
-    if (!enabled) {
-      const hasQuizzes = quizzes.some((q) => q.grade === grade && q.isPublished);
-      const saved = await saveSettings({
-        enabledGrades: [...settings.enabledGrades, grade].sort((a, b) => a - b),
-      });
-      if (!saved) return;
-      if (!hasQuizzes) {
-        showToast(
-          `Lớp ${grade} chưa có đề đã phát hành. Học sinh vẫn thấy thông báo sắp ra mắt.`,
-          "info",
-        );
-      }
-      return;
+  const toggleGrade = (grade: number) => {
+    const enabled = draftSettings.enabledGrades.includes(grade);
+    if (
+      !enabled &&
+      !quizzes.some((quiz) => quiz.grade === grade && quiz.isPublished)
+    ) {
+      showToast(
+        `Lớp ${grade} chưa có đề đã phát hành. Học sinh vẫn thấy thông báo sắp ra mắt.`,
+        "info",
+      );
     }
-    await saveSettings({
-      enabledGrades: settings.enabledGrades.filter((g) => g !== grade),
+    setDraftSettings((current) => {
+      return {
+        ...current,
+        enabledGrades: current.enabledGrades.includes(grade)
+          ? current.enabledGrades.filter((g) => g !== grade)
+          : [...current.enabledGrades, grade].sort((a, b) => a - b),
+      };
     });
   };
 
@@ -218,43 +247,63 @@ function AdminSettingsContent() {
 
   return (
     <AdminShell>
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      {studentsOnly ? (
         <div>
-          <h1 className="text-[26px] font-black md:text-[30px]">Cài đặt hệ thống</h1>
+          <h1 className="text-[26px] font-black md:text-[30px]">Học sinh</h1>
           <p className="mt-1 text-[14px] font-semibold text-ink/60">
-            Bật tắt nội dung học sinh nhìn thấy và cấu hình chế độ làm bài.
+            Quản lý tài khoản, tiến độ học tập và tương tác với học sinh.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Link href="/admin/quiz-builder">
-            <Button variant="ghost" size="sm">
-              <SquarePen size={16} strokeWidth={2.5} />
-              Tạo đề luyện tập
-            </Button>
-          </Link>
-          <Button
-              size="sm"
-              onClick={async () => {
-                if (await saveSettings(settings)) {
-                  showToast("Đã lưu cài đặt.", "success");
-                }
-              }}
+      ) : (
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-[26px] font-black md:text-[30px]">Cài đặt hệ thống</h1>
+            <p className="mt-1 text-[14px] font-semibold text-ink/60">
+              Bật tắt nội dung học sinh nhìn thấy và cấu hình chế độ làm bài.
+            </p>
+            <p
+              role="status"
+              className={`mt-2 text-[12px] font-bold ${
+                hasUnsavedChanges ? "text-indigo-600" : "text-ink/45"
+              }`}
             >
-            <Check size={16} strokeWidth={3} />
-            Lưu thay đổi
-          </Button>
+              {hasUnsavedChanges
+                ? "Có thay đổi chưa lưu"
+                : saveSucceeded
+                  ? "Đã lưu thay đổi"
+                  : "Đã lưu tất cả thay đổi"}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Link href="/admin/quiz-builder">
+              <Button variant="ghost" size="sm">
+                <SquarePen size={16} strokeWidth={2.5} />
+                Tạo đề luyện tập
+              </Button>
+            </Link>
+            <Button
+              size="sm"
+              variant={hasUnsavedChanges ? "ink" : "ghost"}
+              onClick={() => void saveSettings()}
+              disabled={!hasUnsavedChanges || isSaving}
+            >
+              <Check size={16} strokeWidth={3} />
+              {isSaving ? "Đang lưu…" : "Lưu thay đổi"}
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
 
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_1fr]">
-        <Slab className="px-5 py-5">
+      {!studentsOnly ? (
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_1fr]">
+          <Slab className="px-5 py-5">
           <h2 className="text-[18px] font-black">Khối lớp đang mở</h2>
           <p className="mt-1 text-[13px] font-semibold text-ink/55">
             Khối chưa có đề đã phát hành vẫn hiện nhưng khoá với học sinh.
           </p>
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {ALL_GRADES.map((grade) => {
-              const checked = settings.enabledGrades.includes(grade);
+              const checked = draftSettings.enabledGrades.includes(grade);
               const hasQuizzes = quizzes.some(
                 (q) => q.grade === grade && q.isPublished,
               );
@@ -280,14 +329,14 @@ function AdminSettingsContent() {
               );
             })}
           </div>
-        </Slab>
+          </Slab>
 
-        <div className="flex flex-col gap-4">
-          <Slab className="px-5 py-5">
+          <div className="flex flex-col gap-4">
+            <Slab className="px-5 py-5">
             <h2 className="text-[18px] font-black">Môn học Lớp 1</h2>
             <div className="mt-3 divide-y divide-ink/8">
               {SUBJECT_LIST.map((subject) => {
-                const checked = settings.grade1Subjects[subject.id];
+                const checked = draftSettings.grade1Subjects[subject.id];
                 const count = quizzes.filter(
                   (q) => q.subject === subject.id && q.grade === 1 && q.isPublished,
                 ).length;
@@ -312,12 +361,13 @@ function AdminSettingsContent() {
                     <Switch
                       checked={checked}
                       onChange={(next) =>
-                      void saveSettings({
-                          grade1Subjects: {
-                            ...settings.grade1Subjects,
+                      setDraftSettings((current) => ({
+                        ...current,
+                        grade1Subjects: {
+                            ...current.grade1Subjects,
                             [subject.id]: next,
-                          },
-                        })
+                        },
+                      }))
                       }
                       label={`Mở môn ${subject.name}`}
                     />
@@ -325,9 +375,9 @@ function AdminSettingsContent() {
                 );
               })}
             </div>
-          </Slab>
+            </Slab>
 
-          <Slab className="px-5 py-5">
+            <Slab className="px-5 py-5">
             <h2 className="text-[18px] font-black">Cài đặt khi làm bài</h2>
             <div className="mt-3 divide-y divide-ink/8">
               {[
@@ -353,11 +403,15 @@ function AdminSettingsContent() {
                     <p className="text-[11.5px] font-bold text-ink/45">{item.hint}</p>
                   </div>
                   <Switch
-                    checked={settings.quizPlayer[item.key]}
+                    checked={draftSettings.quizPlayer[item.key]}
                     onChange={(next) =>
-                      void saveSettings({
-                        quizPlayer: { ...settings.quizPlayer, [item.key]: next },
-                      })
+                      setDraftSettings((current) => ({
+                        ...current,
+                        quizPlayer: {
+                          ...current.quizPlayer,
+                          [item.key]: next,
+                        },
+                      }))
                     }
                     label={item.label}
                   />
@@ -374,35 +428,40 @@ function AdminSettingsContent() {
                   type="number"
                   min={4}
                   max={12}
-                  value={settings.quizPlayer.minPasswordLength}
+                  value={draftSettings.quizPlayer.minPasswordLength}
                   onChange={(e) =>
-                    void saveSettings({
-                      quizPlayer: {
-                        ...settings.quizPlayer,
+                    setDraftSettings((current) => ({
+                    ...current,
+                    quizPlayer: {
+                        ...current.quizPlayer,
                         minPasswordLength: Math.min(
                           12,
                           Math.max(4, Number(e.target.value) || 4),
                         ),
                       },
-                    })
+                    }))
                   }
                   aria-label="Độ dài mật khẩu tối thiểu"
                   className="num h-10 w-16 rounded-lg border-[1.5px] border-ink/12 bg-sheet px-2 text-center text-[15px] font-bold outline-none focus:border-ink focus:bg-white"
                 />
               </div>
             </div>
-          </Slab>
+              </Slab>
+            </div>
         </div>
-      </div>
+      ) : null}
 
-      <Slab className="mt-4 px-5 py-5" id="students">
+      {studentsOnly ? (
+          <Slab className="mt-4 px-5 py-5" id="students">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <span className="grid size-9 place-items-center rounded-xl bg-ink/5">
               <Users size={18} strokeWidth={2.25} aria-hidden />
             </span>
             <div>
-              <h2 className="text-[18px] font-black">Học sinh</h2>
+              <h2 className="text-[18px] font-black">
+                {studentsOnly ? "Danh sách học sinh" : "Học sinh"}
+              </h2>
               <p className="num text-[12px] font-bold text-ink/45">
                 {students.length} tài khoản
               </p>
@@ -661,7 +720,8 @@ function AdminSettingsContent() {
             );
           })}
         </div>
-      </Slab>
+        </Slab>
+      ) : null}
     </AdminShell>
   );
 }

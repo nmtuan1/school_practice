@@ -475,7 +475,7 @@ function BuilderContent() {
         !isAllowedImageUrl(imagePath)
       ) {
         list.push(
-          `Câu ${i + 1}: dùng đường dẫn /images/ hoặc URL ảnh công khai từ Supabase Storage.`,
+          `Câu ${i + 1}: dùng đường dẫn /images/ hoặc URL ảnh HTTPS công khai.`,
         );
       }
       if (q.prompt.trim().length < 5) {
@@ -797,7 +797,7 @@ function BuilderContent() {
                         return next;
                       });
                     }}
-                    placeholder="/images/g1/tieng-anh/u6/family-member.png"
+                    placeholder="https://example.com/image.png"
                     className="text-[15px]"
                   />
                   <div className="flex flex-wrap items-center gap-2">
@@ -840,7 +840,7 @@ function BuilderContent() {
                     </p>
                   ) : null}
                   <Helper>
-                    Dùng ảnh trong web/public hoặc URL ảnh công khai. Tệp JPEG,
+                    Dùng ảnh trong web/public hoặc URL ảnh HTTPS công khai. Tệp JPEG,
                     PNG, WebP tối đa 2 MB; tổng ảnh mỗi đề tối đa 20 MB. Ảnh
                     được tải lên khi xuất bản đề.
                   </Helper>

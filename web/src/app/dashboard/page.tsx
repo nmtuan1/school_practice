@@ -3,7 +3,14 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useMemo } from "react";
-import { ChevronRight, Clock, Flag, Lock } from "lucide-react";
+import {
+  BellRing,
+  ChevronRight,
+  Clock,
+  Flag,
+  Lock,
+  X,
+} from "lucide-react";
 import { RequireUser } from "@/components/layout/require-user";
 import { StudentShell } from "@/components/layout/student-shell";
 import { EmojiMedallion, ProgressBar, StarTab } from "@/components/ui/bits";
@@ -14,6 +21,7 @@ import { TeacherCommentConversation } from "@/components/student/teacher-comment
 import { buildAllProgress, formatDate, weightedAccuracy } from "@/lib/scoring";
 import { hasStaffComment } from "@/lib/student-comments";
 import { useApp } from "@/lib/store";
+import { useToast } from "@/lib/toast";
 import { SUBJECT_LIST, type SubjectMeta } from "@/lib/subjects";
 import { isStaffRole } from "@/lib/types";
 
@@ -78,7 +86,10 @@ function DashboardContent() {
     settings,
     teacherComments,
     replyToTeacherComment,
+    quizReminders,
+    dismissQuizReminder,
   } = useApp();
+  const { showToast } = useToast();
   const progress = useMemo(
     () =>
       currentUser
@@ -148,6 +159,62 @@ function DashboardContent() {
         teacherFeedbackCount={achievementStats.teacherFeedbackCount}
         studySeconds={achievementStats.studySeconds}
       />
+
+      {quizReminders.map((reminder) => {
+        const quiz = quizzes.find((item) => item.id === reminder.quizId);
+        return (
+          <section
+            key={reminder.id}
+            className="mt-4 flex flex-wrap items-center gap-3 rounded-[20px] border border-indigo-200 bg-indigo-50 px-4 py-3"
+            aria-label="Lời nhắc làm bài"
+          >
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-indigo-600 text-white">
+              <BellRing size={20} strokeWidth={2.5} aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[14px] font-black text-indigo-950">
+                Cô giáo nhắc con làm bài
+              </p>
+              <p className="mt-0.5 text-[13px] font-semibold text-indigo-900/75">
+                {reminder.message}
+              </p>
+              {quiz ? (
+                <p className="mt-1 text-[12px] font-bold text-indigo-700">
+                  {quiz.title}
+                </p>
+              ) : null}
+            </div>
+            {quiz ? (
+              <Link
+                href={`/quiz/${encodeURIComponent(quiz.id)}`}
+                className="inline-flex h-10 items-center rounded-xl bg-indigo-600 px-4 text-[13px] font-extrabold text-white transition-colors hover:bg-indigo-700"
+              >
+                Làm bài ngay
+              </Link>
+            ) : null}
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await dismissQuizReminder(reminder.id);
+                  showToast("Đã xác nhận lời nhắc.", "success");
+                } catch (error) {
+                  showToast(
+                    error instanceof Error
+                      ? error.message
+                      : "Không thể xác nhận lời nhắc.",
+                    "error",
+                  );
+                }
+              }}
+              className="grid size-10 place-items-center rounded-xl text-indigo-700 transition-colors hover:bg-indigo-100"
+              aria-label="Đã hiểu lời nhắc"
+            >
+              <X size={18} strokeWidth={2.5} aria-hidden />
+            </button>
+          </section>
+        );
+      })}
 
       <ClassLeaderboards />
 

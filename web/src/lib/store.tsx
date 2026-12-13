@@ -15,6 +15,7 @@ import type {
   Question,
   Quiz,
   QuizAttempt,
+  QuizReminder,
   SubjectId,
   TeacherCommentMessage,
   User,
@@ -27,6 +28,7 @@ interface PersistedState {
   attempts: QuizAttempt[];
   settings: AppSettings;
   teacherComments: TeacherCommentMessage[];
+  quizReminders: QuizReminder[];
 }
 
 const initialState: PersistedState = {
@@ -36,6 +38,7 @@ const initialState: PersistedState = {
   attempts: [],
   settings: DEFAULT_SETTINGS,
   teacherComments: [],
+  quizReminders: [],
 };
 
 interface BootstrapResponse extends Omit<PersistedState, "teacherComments"> {
@@ -120,6 +123,7 @@ interface AppContextValue extends PersistedState {
     attemptId: string | null,
     message: string,
   ) => Promise<TeacherCommentMessage>;
+  dismissQuizReminder: (reminderId: string) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -132,6 +136,7 @@ function applyBootstrap(data: BootstrapResponse): PersistedState {
     attempts: data.attempts,
     settings: data.settings,
     teacherComments: data.teacherComments ?? [],
+    quizReminders: data.quizReminders ?? [],
   };
 }
 
@@ -379,11 +384,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         body: JSON.stringify({ attemptId, message }),
       },
     );
+
     setState((previous) => ({
       ...previous,
       teacherComments: [...previous.teacherComments, result.message],
     }));
     return result.message;
+  }, []);
+
+  const dismissQuizReminder = useCallback<
+    AppContextValue["dismissQuizReminder"]
+  >(async (reminderId) => {
+    await apiRequest<{ ok: boolean }>("/api/student/quiz-reminders", {
+      method: "PATCH",
+      body: JSON.stringify({ reminderId }),
+    });
+    setState((previous) => ({
+      ...previous,
+      quizReminders: previous.quizReminders.filter(
+        (reminder) => reminder.id !== reminderId,
+      ),
+    }));
   }, []);
 
   const value = useMemo<AppContextValue>(
@@ -403,6 +424,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addStudent,
       resetStudentPassword,
       replyToTeacherComment,
+      dismissQuizReminder,
     }),
     [
       state,
@@ -420,6 +442,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addStudent,
       resetStudentPassword,
       replyToTeacherComment,
+      dismissQuizReminder,
     ],
   );
 

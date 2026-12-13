@@ -1,7 +1,11 @@
 import { currentUser, errorResponse, toUser } from "@/lib/server/auth";
 import { settingsFromRows, toAttempt, toQuiz } from "@/lib/server/models";
 import { getSupabase } from "@/lib/server/supabase";
-import { isStaffRole, type TeacherCommentMessage } from "@/lib/types";
+import {
+  isStaffRole,
+  type QuizReminder,
+  type TeacherCommentMessage,
+} from "@/lib/types";
 
 const COMMENT_PAGE_SIZE = 1000;
 
@@ -35,7 +39,28 @@ async function loadStudentCommentMessages(
     offset += rows.length;
     if (rows.length < COMMENT_PAGE_SIZE) break;
   }
+
   return comments;
+}
+
+async function loadStudentQuizReminders(
+  db: ReturnType<typeof getSupabase>,
+  studentId: string,
+): Promise<QuizReminder[]> {
+  const { data, error } = await db
+    .from("quiz_reminders")
+    .select("id, student_id, quiz_id, message, created_at")
+    .eq("student_id", studentId)
+    .is("dismissed_at", null)
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => ({
+    id: String(row.id),
+    studentId: String(row.student_id),
+    quizId: String(row.quiz_id),
+    message: String(row.message),
+    createdAt: String(row.created_at),
+  }));
 }
 
 export async function GET() {
@@ -55,6 +80,7 @@ export async function GET() {
       settingsResult,
       attemptResult,
       teacherComments,
+      quizReminders,
     ] = await Promise.all([
       quizQuery,
       db.from("app_settings").select("key, value"),
@@ -68,6 +94,9 @@ export async function GET() {
       !isStaff
         ? loadStudentCommentMessages(db, user.id)
         : Promise.resolve([] as TeacherCommentMessage[]),
+      !isStaff
+        ? loadStudentQuizReminders(db, user.id)
+        : Promise.resolve([] as QuizReminder[]),
     ]);
 
     if (quizResult.error) throw new Error(quizResult.error.message);
@@ -104,6 +133,7 @@ export async function GET() {
       attempts: (attemptResult.data ?? []).map((row) => toAttempt(row)),
       settings,
       teacherComments,
+      quizReminders,
     });
   } catch (error) {
     return errorResponse(error);

@@ -155,6 +155,23 @@ export async function POST(request: Request) {
     }
     const row = Array.isArray(data) ? data[0] : data;
     if (!row) throw new Error("Cơ sở dữ liệu không trả về kết quả đã lưu.");
+    const trackingResult = await db.from("quiz_tracking_sessions").upsert(
+      {
+        user_id: user.id,
+        quiz_id: quiz.id,
+        status: "completed",
+        started_at: new Date().toISOString(),
+        last_seen_at: new Date().toISOString(),
+        completed_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id,quiz_id" },
+    );
+    if (trackingResult.error) {
+      console.error(
+        "Không thể cập nhật phiên theo dõi sau khi lưu kết quả:",
+        trackingResult.error,
+      );
+    }
     return Response.json({ attempt: toAttempt(row) }, { status: 201 });
   } catch (error) {
     return errorResponse(error);

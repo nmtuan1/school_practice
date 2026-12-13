@@ -132,11 +132,12 @@ export function Chip({
   tone = "neutral",
 }: {
   children: React.ReactNode;
-  tone?: "neutral" | "bad" | "good";
+  tone?: "neutral" | "bad" | "warn" | "good";
 }) {
   const tones = {
     neutral: "bg-ink/5 text-ink/70",
     bad: "border border-err/28 bg-[#fdeeef] text-[#a8172a]",
+    warn: "border border-indigo-200 bg-indigo-50 text-indigo-700",
     good: "border border-ok/30 bg-ok-soft text-[#0a6a5f]",
   } as const;
   return (

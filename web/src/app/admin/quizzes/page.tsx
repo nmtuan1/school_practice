@@ -501,7 +501,7 @@ function QuizManagementContent() {
                         imageUrl: event.target.value,
                       }))
                     }
-                    helper="Nhập /images/... hoặc URL ảnh công khai trong Supabase Storage."
+                    helper="Nhập /images/... hoặc URL ảnh HTTPS công khai."
                   />
                   <TextInput
                     label="Gợi ý"

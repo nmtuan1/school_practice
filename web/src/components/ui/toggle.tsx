@@ -22,7 +22,9 @@ export function Switch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={`relative inline-flex h-[28px] w-[48px] shrink-0 items-center rounded-full border transition-colors duration-150 disabled:opacity-40 ${
-        checked ? "border-ink bg-ink" : "border-ink/15 bg-ink/8"
+        checked
+          ? "border-indigo-500 bg-indigo-500"
+          : "border-ink/15 bg-ink/8"
       }`}
     >
       <span

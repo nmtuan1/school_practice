@@ -94,6 +94,31 @@ export interface TeacherCommentMessage {
   createdAt: string;
 }
 
+export interface QuizReminder {
+  id: string;
+  studentId: string;
+  quizId: string;
+  message: string;
+  createdAt: string;
+}
+
+export type QuizTrackingStatus = "not_started" | "in_progress" | "completed";
+
+export interface QuizTrackingStudent {
+  studentId: string;
+  status: QuizTrackingStatus;
+  attemptId?: string;
+  startedAt?: string;
+  lastSeenAt?: string;
+  completedAt?: string;
+  durationSeconds?: number;
+  score?: number;
+  totalQuestions?: number;
+  wrongQuestionIds?: string[];
+  answersSnapshot?: Record<string, string>;
+  messages?: TeacherCommentMessage[];
+}
+
 /** quizzes table */
 export interface Quiz {
   id: string;

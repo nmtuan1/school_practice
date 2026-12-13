@@ -91,7 +91,40 @@ CREATE INDEX IF NOT EXISTS idx_attempts_quiz_id
   ON public.quiz_attempts (quiz_id);
 
 -- ============================================================================
--- TABLE 4: user_subject_progress (Tổng hợp tiến độ theo từng môn cho nhanh)
+-- TABLE 4: quiz_tracking_sessions (Phiên làm bài đang diễn ra)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.quiz_tracking_sessions (
+  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  quiz_id TEXT NOT NOT NULL REFERENCES public.quizzes(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'in_progress'
+    CHECK (status IN ('in_progress', 'completed')),
+  started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  completed_at TIMESTAMPTZ,
+  PRIMARY KEY (user_id, quiz_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_quiz_tracking_sessions_quiz
+  ON public.quiz_tracking_sessions (quiz_id, last_seen_at DESC);
+
+-- ============================================================================
+-- TABLE 5: quiz_reminders (Lời nhắc làm bài gửi cho học sinh)
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.quiz_reminders (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  student_id UUID NOT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  quiz_id TEXT NOT NULL REFERENCES public.quizzes(id) ON DELETE CASCADE,
+  author_id UUID REFERENCES public.users(id) ON DELETE SET NULL,
+  message TEXT NOT NULL CHECK (char_length(btrim(message)) BETWEEN 1 AND 500),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  dismissed_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_quiz_reminders_student
+  ON public.quiz_reminders (student_id, dismissed_at, created_at DESC);
+
+-- ============================================================================
+-- TABLE 6: user_subject_progress (Tổng hợp tiến độ theo từng môn cho nhanh)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.user_subject_progress (
   user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
@@ -113,7 +146,7 @@ CREATE INDEX IF NOT EXISTS idx_progress_user_grade
   ON public.user_subject_progress (user_id, grade);
 
 -- ============================================================================
--- TABLE 5: student_comment_messages (Trao đổi nhận xét giữa giáo viên và học sinh)
+-- TABLE 7: student_comment_messages (Trao đổi nhận xét giữa giáo viên và học sinh)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.student_comment_messages (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -134,7 +167,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 ALTER TABLE public.student_comment_messages ENABLE ROW LEVEL SECURITY;
 
 -- ============================================================================
--- TABLE 6: app_settings (Cấu hình hệ thống do Admin quản lý)
+-- TABLE 8: app_settings (Cấu hình hệ thống do Admin quản lý)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.app_settings (
   key TEXT PRIMARY KEY,
@@ -345,6 +378,8 @@ GRANT EXECUTE ON FUNCTION public.record_quiz_attempt(
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.quizzes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.quiz_attempts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.quiz_tracking_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.quiz_reminders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_subject_progress ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.student_comment_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;

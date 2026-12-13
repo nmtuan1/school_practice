@@ -26,47 +26,18 @@ export function isAllowedQuizImageUrl(imageUrl: string): boolean {
     );
   }
 
-  const bucket = getStorageBucketName();
   let image: URL;
-  let project: URL;
   try {
     image = new URL(imageUrl);
-    project = new URL(
-      process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
-    );
   } catch {
     return false;
   }
 
-  const publicObjectPrefix = `/storage/v1/object/public/${bucket}/`;
-  const objectPath = image.pathname.startsWith(publicObjectPrefix)
-    ? image.pathname.slice(publicObjectPrefix.length)
-    : "";
-  const validObjectPath =
-    objectPath.length > 0 &&
-    objectPath.split("/").every((segment) => {
-      try {
-        const decoded = decodeURIComponent(segment);
-        return (
-          decoded.length > 0 &&
-          decoded !== "." &&
-          decoded !== ".." &&
-          !decoded.includes("/") &&
-          !decoded.includes("\\")
-        );
-      } catch {
-        return false;
-      }
-    });
-
   return (
     image.protocol === "https:" &&
-    image.origin === project.origin &&
+    Boolean(image.hostname) &&
     !image.username &&
-    !image.password &&
-    !image.search &&
-    !image.hash &&
-    validObjectPath
+    !image.password
   );
 }
 

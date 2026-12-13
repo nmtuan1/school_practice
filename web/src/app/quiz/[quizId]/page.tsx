@@ -262,6 +262,38 @@ function QuizContent() {
   const quiz = quizzes.find((q) => q.id === params.quizId);
   const subject = quiz ? SUBJECT_META[quiz.subject] : null;
   const isEnglishQuiz = subject?.id === "tieng-anh";
+
+  useEffect(() => {
+    if (!quiz || currentUser?.role !== "student") return;
+
+    const ping = async (action: "start" | "heartbeat") => {
+      try {
+        const response = await fetch("/api/student/quiz-progress", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ quizId: quiz.id, action }),
+        });
+        if (!response.ok) {
+          const payload = (await response.json().catch(() => null)) as
+            | { error?: string }
+            | null;
+          console.error(
+            "Không thể cập nhật trạng thái làm bài:",
+            payload?.error ?? response.status,
+          );
+        }
+      } catch (error) {
+        console.error("Không thể cập nhật trạng thái làm bài:", error);
+      }
+    };
+
+    void ping("start");
+    const interval = window.setInterval(() => {
+      void ping("heartbeat");
+    }, 15_000);
+    return () => window.clearInterval(interval);
+  }, [quiz, currentUser?.role]);
   const copy = useMemo(
     () =>
       isEnglishQuiz

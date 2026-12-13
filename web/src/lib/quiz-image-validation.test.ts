@@ -6,32 +6,28 @@ import {
 } from "./quiz-image-validation";
 
 describe("quiz image validation", () => {
-  it("accepts safe local paths and public Supabase Storage URLs", () => {
+  it("accepts safe local paths and public HTTPS image URLs", () => {
     expect(isAllowedImageUrl("/images/g1/math/apple.png")).toBe(true);
     expect(
       isAllowedImageUrl(
-        "https://project.supabase.co/storage/v1/object/public/test-bucket/apple.webp",
+        "https://images.example.com/photos/apple.webp?size=large",
       ),
     ).toBe(true);
   });
 
-  it("rejects unsafe paths and non-public or non-HTTPS URLs", () => {
+  it("rejects unsafe paths and invalid URLs", () => {
     expect(isAllowedImageUrl("/images/../private.png")).toBe(false);
     expect(
       isAllowedImageUrl(
-        "https://example.com/storage/v1/object/public/test-bucket/apple.png",
+        "http://images.example.com/apple.png",
       ),
     ).toBe(false);
     expect(
       isAllowedImageUrl(
-        "https://project.supabase.co/storage/v1/object/public/test-bucket/apple.png?token=abc",
+        "https://user:password@images.example.com/apple.png",
       ),
     ).toBe(false);
-    expect(
-      isAllowedImageUrl(
-        "https://project.supabase.co/storage/v1/object/public/test-bucket/",
-      ),
-    ).toBe(false);
+    expect(isAllowedImageUrl("javascript:alert(1)")).toBe(false);
   });
 
   it("enforces allowed formats and the per-image size limit", () => {

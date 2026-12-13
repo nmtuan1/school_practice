@@ -38,6 +38,12 @@ trị viên. Luồng nhận xét cho từng học sinh được đọc/ghi qua
 `GET|POST /api/admin/students/{userId}/comments`; học sinh đọc nhận xét của
 chính mình qua bootstrap và trả lời bằng `POST /api/student/comments`.
 
+Giáo viên và quản trị viên theo dõi trạng thái từng học sinh theo bộ đề qua
+`GET /api/admin/quiz-tracking?quizId={quizId}` và gửi lời nhắc bằng
+`POST /api/admin/quiz-reminders`. Trang làm bài cập nhật phiên hiện tại qua
+`POST /api/student/quiz-progress`; lời nhắc đang hoạt động được trả về trong
+bootstrap và học sinh xác nhận đã hiểu bằng `PATCH /api/student/quiz-reminders`.
+
 Ảnh câu hỏi được tải lên qua Backend khi xuất bản đề; chỉ tài khoản giáo viên hoặc
 quản trị viên được phép tải ảnh JPEG, PNG hoặc WebP có dung lượng tối đa 2 MB
 mỗi ảnh và 20 MB cho mỗi bộ đề. Không cần thêm khóa Supabase vào frontend.

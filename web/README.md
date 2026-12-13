@@ -26,5 +26,7 @@ trong [`../README.md`](../README.md).
 | `/quiz/[quizId]/result` | Kết quả và câu sai |
 | `/history` | Lịch sử học tập |
 | `/profile` | Hồ sơ và đổi mật khẩu |
-| `/admin/settings` | Cài đặt và quản lý học sinh |
+| `/admin/settings` | Cài đặt hệ thống |
+| `/admin/students` | Quản lý học sinh |
+| `/admin/tracking` | Theo dõi tiến độ và nhắc nhở làm bài |
 | `/admin/quiz-builder` | Soạn và phát hành đề |
