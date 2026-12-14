@@ -192,6 +192,14 @@ function QuizManagementContent() {
   const [newQuestionType, setNewQuestionType] =
     useState<QuestionType>("multiple_choice");
 
+  const selectedGrade =
+    classSections.find(
+      (section) => section.id === selectedClassSectionId,
+    )?.grade ?? null;
+  const selectedGradeQuizCount = selectedGrade
+    ? quizzes.filter((quiz) => quiz.grade === selectedGrade).length
+    : 0;
+
   const filteredQuizzes = useMemo(
     () =>
       quizzes
@@ -388,9 +396,16 @@ function QuizManagementContent() {
               Lọc theo môn và khối lớp, chọn đề để chỉnh sửa rồi lưu lại.
             </p>
           </div>
-          <span className="rounded-xl bg-ink/5 px-3 py-2 text-[12px] font-extrabold text-ink/60">
-            {quizzes.length} bộ đề
-          </span>
+          <div className="flex flex-wrap gap-2">
+            <span className="rounded-xl bg-ink/5 px-3 py-2 text-[12px] font-extrabold text-ink/60">
+              Tổng ngân hàng đề: {quizzes.length} bộ đề
+            </span>
+            {selectedGrade ? (
+              <span className="rounded-xl bg-[#eef4ff] px-3 py-2 text-[12px] font-extrabold text-[#214ea5]">
+                Lớp {selectedGrade}: {selectedGradeQuizCount} bộ đề
+              </span>
+            ) : null}
+          </div>
           <Link href="/admin/quiz-builder">
             <Button type="button" variant="ghost" size="sm">
               <Plus size={16} /> Tạo đề mới
