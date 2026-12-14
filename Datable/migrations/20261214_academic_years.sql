@@ -111,6 +111,10 @@ ALTER TABLE public.quiz_attempts
   ADD COLUMN IF NOT EXISTS enrollment_id UUID
     REFERENCES public.student_enrollments(id) ON DELETE RESTRICT;
 
+ALTER TABLE public.quiz_tracking_sessions
+  ADD COLUMN IF NOT EXISTS progress_pct SMALLINT NOT NULL DEFAULT 0
+    CHECK (progress_pct BETWEEN 0 AND 100);
+
 CREATE INDEX IF NOT EXISTS idx_attempts_academic_year
   ON public.quiz_attempts (academic_year_id, user_id, completed_at DESC);
 

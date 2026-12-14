@@ -1,5 +1,8 @@
 import { errorResponse, staffUser } from "@/lib/server/auth";
-import { buildQuizTrackingStudent } from "@/lib/server/quiz-tracking";
+import {
+  buildQuizTrackingStudent,
+  isMissingProgressColumnError,
+} from "@/lib/server/quiz-tracking";
 import { getSupabase } from "@/lib/server/supabase";
 
 interface TrackingComment {
@@ -9,6 +12,45 @@ interface TrackingComment {
   authorRole: "student" | "admin" | "teacher";
   message: string;
   createdAt: string;
+}
+
+async function loadTrackingSessions(
+  db: ReturnType<typeof getSupabase>,
+  quizId: string,
+) {
+  const fullResult = await db
+    .from("quiz_tracking_sessions")
+    .select(
+      "user_id, status, started_at, last_seen_at, completed_at, progress_pct",
+    )
+    .eq("quiz_id", quizId);
+  if (!fullResult.error) {
+    return {
+      data: fullResult.data ?? [],
+      trackingAvailable: true,
+    };
+  }
+
+  const errorCode = (fullResult.error as { code?: string }).code;
+  if (errorCode === "PGRST205") {
+    return { data: [], trackingAvailable: false };
+  }
+  if (!isMissingProgressColumnError(fullResult.error)) {
+    throw new Error(fullResult.error.message);
+  }
+
+  const legacyResult = await db
+    .from("quiz_tracking_sessions")
+    .select("user_id, status, started_at, last_seen_at, completed_at")
+    .eq("quiz_id", quizId);
+  if (legacyResult.error) throw new Error(legacyResult.error.message);
+  return {
+    data: (legacyResult.data ?? []).map((session) => ({
+      ...session,
+      progress_pct: null,
+    })),
+    trackingAvailable: true,
+  };
 }
 
 export async function GET(request: Request) {
@@ -59,10 +101,7 @@ export async function GET(request: Request) {
         )
         .eq("quiz_id", quizId)
         .order("completed_at", { ascending: false }),
-      db
-        .from("quiz_tracking_sessions")
-        .select("user_id, status, started_at, last_seen_at, completed_at")
-        .eq("quiz_id", quizId),
+      loadTrackingSessions(db, quizId),
       db
         .from("quiz_reminders")
         .select("student_id")
@@ -70,11 +109,7 @@ export async function GET(request: Request) {
     ]);
     if (studentsResult.error) throw new Error(studentsResult.error.message);
     if (attemptsResult.error) throw new Error(attemptsResult.error.message);
-    const sessionsError = sessionsResult.error as { code?: string } | null;
-    const trackingAvailable = sessionsError?.code !== "PGRST205";
-    if (sessionsResult.error && trackingAvailable) {
-      throw new Error(sessionsResult.error.message);
-    }
+    const trackingAvailable = sessionsResult.trackingAvailable;
     const remindersError = remindersResult.error as { code?: string } | null;
     if (remindersResult.error && remindersError?.code !== "PGRST205") {
       throw new Error(remindersResult.error.message);
@@ -95,7 +130,7 @@ export async function GET(request: Request) {
       attemptIdsByStudent.set(studentId, attemptIds);
     }
     const sessions = new Map(
-      (trackingAvailable ? (sessionsResult.data ?? []) : []).map((session) => [
+      (sessionsResult.data ?? []).map((session) => [
         String(session.user_id),
         session,
       ]),

@@ -290,10 +290,6 @@ function QuizContent() {
     };
 
     void ping("start");
-    const interval = window.setInterval(() => {
-      void ping("heartbeat");
-    }, 15_000);
-    return () => window.clearInterval(interval);
   }, [quiz, currentUser?.role]);
   const copy = useMemo(
     () =>
@@ -484,6 +480,42 @@ function QuizContent() {
   const [sessionLoaded, setSessionLoaded] = useState(false);
   const [restoredProgress, setRestoredProgress] = useState(false);
   const [progressStorageError, setProgressStorageError] = useState(false);
+
+  useEffect(() => {
+    if (!quiz || currentUser?.role !== "student" || questions.length === 0) {
+      return;
+    }
+
+    const progressPct = Math.round(((index + 1) / questions.length) * 100);
+    const ping = async () => {
+      try {
+        const response = await fetch("/api/student/quiz-progress", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            quizId: quiz.id,
+            action: "heartbeat",
+            progressPct,
+          }),
+        });
+        if (!response.ok) {
+          console.error(
+            "Không thể cập nhật phần trăm làm bài:",
+            response.status,
+          );
+        }
+      } catch (error) {
+        console.error("Không thể cập nhật phần trăm làm bài:", error);
+      }
+    };
+
+    void ping();
+    const interval = window.setInterval(() => {
+      void ping();
+    }, 15_000);
+    return () => window.clearInterval(interval);
+  }, [currentUser?.role, index, questions.length, quiz]);
 
   const resultsRef = useRef<Record<string, boolean>>({});
   const answersRef = useRef<Record<string, string>>({});

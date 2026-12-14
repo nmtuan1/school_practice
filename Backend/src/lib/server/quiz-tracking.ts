@@ -19,10 +19,22 @@ export interface TrackingSessionRow {
   status: string;
   started_at: string;
   last_seen_at: string;
+  progress_pct?: number | null;
   completed_at: string | null;
 }
 
 export const ACTIVE_SESSION_WINDOW_MS = 2 * 60 * 1000;
+
+export function isMissingProgressColumnError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const value = error as { code?: string; message?: string };
+  return (
+    value.code === "PGRST204" ||
+    value.code === "42703" ||
+    (typeof value.message === "string" &&
+      value.message.includes("progress_pct"))
+  );
+}
 
 function snapshotRecord(value: unknown): Record<string, string> | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -66,6 +78,7 @@ export function buildQuizTrackingStudent(
       status: "in_progress",
       startedAt: session.started_at,
       lastSeenAt: session.last_seen_at,
+      progressPct: Number(session.progress_pct ?? 0),
     };
   }
 

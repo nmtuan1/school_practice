@@ -110,10 +110,13 @@ function TrackingContent() {
   useEffect(() => {
     if (!selectedQuizId) return;
     let cancelled = false;
-    const load = async () => {
-      setLoading(true);
-      setError(null);
-      setTracking(null);
+    let firstLoad = true;
+    const load = async (showLoading: boolean) => {
+      if (showLoading) {
+        setLoading(true);
+        setError(null);
+        setTracking(null);
+      }
       try {
         const response = await fetch(
           `/api/admin/quiz-tracking?quizId=${encodeURIComponent(selectedQuizId)}`,
@@ -135,7 +138,7 @@ function TrackingContent() {
         }
         if (!cancelled) {
           setTracking(payload);
-          setReminderIds(new Set());
+          if (showLoading) setReminderIds(new Set());
           setRemindedStudentIds(
             new Set(payload.remindedStudentIds ?? []),
           );
@@ -149,12 +152,17 @@ function TrackingContent() {
           );
         }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && showLoading) setLoading(false);
       }
     };
-    void load();
+    void load(firstLoad);
+    firstLoad = false;
+    const interval = window.setInterval(() => {
+      void load(false);
+    }, 5_000);
     return () => {
       cancelled = true;
+      window.clearInterval(interval);
     };
   }, [selectedQuizId]);
 
@@ -470,6 +478,28 @@ function TrackingContent() {
                       <p className="mt-1 text-[12px] font-semibold text-ink/55">
                         {student.username} · Lớp {student.className}
                       </p>
+                      {student.status === "in_progress" ? (
+                        <div className="mt-2 flex items-center gap-2">
+                          <div
+                            className="h-2 flex-1 overflow-hidden rounded-full bg-ink/8"
+                            role="progressbar"
+                            aria-label={`Tiến độ làm bài của ${student.fullName}`}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-valuenow={student.progressPct ?? 0}
+                          >
+                            <div
+                              className="h-full rounded-full bg-[#f59e0b] transition-[width] duration-300"
+                              style={{
+                                width: `${student.progressPct ?? 0}%`,
+                              }}
+                            />
+                          </div>
+                          <span className="num w-10 text-right text-[11px] font-extrabold text-ink/55">
+                            {student.progressPct ?? 0}%
+                          </span>
+                        </div>
+                      ) : null}
                     </div>
                     <Button
                         size="sm"

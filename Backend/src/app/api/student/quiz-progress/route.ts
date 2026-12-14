@@ -5,6 +5,7 @@ import {
   readJson,
 } from "@/lib/server/auth";
 import { getSupabase } from "@/lib/server/supabase";
+import { isMissingProgressColumnError } from "@/lib/server/quiz-tracking";
 
 export async function POST(request: Request) {
   try {
@@ -15,6 +16,11 @@ export async function POST(request: Request) {
     const body = await readJson(request);
     const quizId = typeof body.quizId === "string" ? body.quizId.trim() : "";
     const action = body.action;
+    const progressPct =
+      typeof body.progressPct === "number" &&
+      Number.isFinite(body.progressPct)
+        ? Math.max(0, Math.min(100, Math.round(body.progressPct)))
+        : 0;
     if (
       !quizId ||
       (action !== "start" && action !== "heartbeat")
@@ -36,37 +42,78 @@ export async function POST(request: Request) {
     }
 
     const now = new Date().toISOString();
+    const startSessionPayload = {
+      user_id: user.id,
+      quiz_id: quizId,
+      status: "in_progress",
+      started_at: now,
+      last_seen_at: now,
+      completed_at: null,
+    };
+    const heartbeatSessionPayload = {
+      user_id: user.id,
+      quiz_id: quizId,
+      status: "in_progress",
+      started_at: now,
+      last_seen_at: now,
+      progress_pct: progressPct,
+      completed_at: null,
+    };
+    const legacySessionPayload = {
+      user_id: user.id,
+      quiz_id: quizId,
+      status: "in_progress",
+      started_at: now,
+      last_seen_at: now,
+      completed_at: null,
+    };
     if (action === "start") {
-      const { error } = await db.from("quiz_tracking_sessions").upsert(
-        {
-          user_id: user.id,
-          quiz_id: quizId,
-          status: "in_progress",
-          started_at: now,
-          last_seen_at: now,
-          completed_at: null,
-        },
-        { onConflict: "user_id,quiz_id" },
+      let { error } = await db.from("quiz_tracking_sessions").upsert(
+        startSessionPayload,
+        { onConflict: "user_id,quiz_id", ignoreDuplicates: true },
       );
+      if (isMissingProgressColumnError(error)) {
+        ({ error } = await db.from("quiz_tracking_sessions").upsert(
+          legacySessionPayload,
+          { onConflict: "user_id,quiz_id", ignoreDuplicates: true },
+        ));
+      }
       if (error) throw new Error(error.message);
     } else {
-      const { data: existing, error: updateError } = await db
+      let updateResult = await db
         .from("quiz_tracking_sessions")
-        .update({ status: "in_progress", last_seen_at: now })
+        .update({
+          status: "in_progress",
+          last_seen_at: now,
+          progress_pct: progressPct,
+        })
         .eq("user_id", user.id)
         .eq("quiz_id", quizId)
         .select("user_id")
         .maybeSingle();
+      if (isMissingProgressColumnError(updateResult.error)) {
+        updateResult = await db
+          .from("quiz_tracking_sessions")
+          .update({
+            status: "in_progress",
+            last_seen_at: now,
+          })
+          .eq("user_id", user.id)
+          .eq("quiz_id", quizId)
+          .select("user_id")
+          .maybeSingle();
+      }
+      const { data: existing, error: updateError } = updateResult;
       if (updateError) throw new Error(updateError.message);
       if (!existing) {
-        const { error } = await db.from("quiz_tracking_sessions").insert({
-          user_id: user.id,
-          quiz_id: quizId,
-          status: "in_progress",
-          started_at: now,
-          last_seen_at: now,
-          completed_at: null,
-        });
+        let { error } = await db
+          .from("quiz_tracking_sessions")
+          .insert(heartbeatSessionPayload);
+        if (isMissingProgressColumnError(error)) {
+          ({ error } = await db
+            .from("quiz_tracking_sessions")
+            .insert(legacySessionPayload));
+        }
         if (error) throw new Error(error.message);
       }
     }

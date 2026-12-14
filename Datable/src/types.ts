@@ -160,6 +160,7 @@ export interface QuizTrackingStudent {
   attemptId?: string;
   startedAt?: string;
   lastSeenAt?: string;
+  progressPct?: number;
   completedAt?: string;
   durationSeconds?: number;
   score?: number;

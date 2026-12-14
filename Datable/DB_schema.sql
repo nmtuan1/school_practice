@@ -195,6 +195,7 @@ CREATE TABLE IF NOT EXISTS public.quiz_tracking_sessions (
     CHECK (status IN ('in_progress', 'completed')),
   started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  progress_pct SMALLINT NOT NULL DEFAULT 0 CHECK (progress_pct BETWEEN 0 AND 100),
   completed_at TIMESTAMPTZ,
   PRIMARY KEY (user_id, quiz_id)
 );
