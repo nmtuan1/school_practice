@@ -30,10 +30,24 @@ const NAV = [
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
-  const { currentUser, logout } = useApp();
+  const {
+    currentUser,
+    logout,
+    academicYears,
+    classSections,
+    selectedAcademicYearId,
+    selectedClassSectionId,
+    selectAcademicContext,
+  } = useApp();
   const { showToast } = useToast();
   const router = useRouter();
   const pathname = usePathname();
+  const selectedYearSections = classSections.filter(
+    (section) => section.academicYearId === selectedAcademicYearId,
+  );
+  const selectedSection = classSections.find(
+    (section) => section.id === selectedClassSectionId,
+  );
   const handleLogout = async () => {
     try {
       await logout();
@@ -78,6 +92,59 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </header>
+
+      <div className="mx-auto flex w-full max-w-[1320px] flex-wrap items-center gap-2 px-4 pb-3 md:px-8">
+        <span className="text-[12.5px] font-extrabold text-ink/55">
+          Đang quản lý
+        </span>
+        <select
+          value={selectedAcademicYearId ?? ""}
+          onChange={(event) => {
+            const academicYearId = event.target.value || null;
+            const firstSection = classSections.find(
+              (section) => section.academicYearId === academicYearId,
+            );
+            selectAcademicContext(academicYearId, firstSection?.id ?? null);
+          }}
+          className="h-10 rounded-xl border border-ink/10 bg-white px-3 text-[13px] font-extrabold text-ink"
+          aria-label="Niên khóa đang quản lý"
+        >
+          {academicYears.map((year) => (
+            <option key={year.id} value={year.id}>
+              Niên khóa {year.code}
+            </option>
+          ))}
+        </select>
+        <select
+          value={selectedClassSectionId ?? ""}
+          onChange={(event) =>
+            selectAcademicContext(
+              selectedAcademicYearId,
+              event.target.value || null,
+            )
+          }
+          className="h-10 rounded-xl border border-ink/10 bg-white px-3 text-[13px] font-extrabold text-ink"
+          aria-label="Lớp đang quản lý"
+        >
+          {selectedYearSections.map((section) => (
+            <option key={section.id} value={section.id}>
+              Lớp {section.className} · Khối {section.grade}
+            </option>
+          ))}
+        </select>
+        {selectedSection ? (
+          <span className="rounded-lg bg-[#eef4ff] px-2.5 py-1.5 text-[12px] font-extrabold text-[#214ea5]">
+            Niên khóa{" "}
+            {
+              academicYears.find(
+                (year) => year.id === selectedSection.academicYearId,
+              )?.code
+            }
+            {" · "}Lớp {selectedSection.className} · Khối{" "}
+            {selectedSection.grade}
+          </span>
+        ) : null}
+      </div>
 
       <div className="mx-auto flex w-full max-w-[1320px] flex-col px-4 pb-16 md:flex-row md:gap-6 md:px-8">
         <aside className="md:sticky md:top-6 md:self-start md:h-fit md:w-[236px] md:shrink-0">

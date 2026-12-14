@@ -66,6 +66,8 @@ async function seedQuizzes() {
 
   const quizzes = MOCK_QUIZZES.map((quiz) => ({
     id: quiz.id,
+    bank_id: quiz.id,
+    version: 1,
     grade: quiz.grade,
     subject: quiz.subject,
     topic: quiz.topic,

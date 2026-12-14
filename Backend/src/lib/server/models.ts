@@ -223,6 +223,10 @@ export function toQuiz(row: JsonRecord): Quiz {
   }
   return {
     id: String(row.id),
+    bankId:
+      typeof row.bank_id === "string" ? row.bank_id : String(row.id),
+    version:
+      typeof row.version === "number" ? row.version : Number(row.version ?? 1),
     grade: Number(row.grade),
     subject: String(row.subject) as SubjectId,
     topic: String(row.topic),
@@ -260,6 +264,16 @@ export function toAttempt(row: JsonRecord): QuizAttempt {
           ]),
         )
       : undefined,
+    academicYearId:
+      typeof row.academic_year_id === "string"
+        ? row.academic_year_id
+        : undefined,
+    classSectionId:
+      typeof row.class_section_id === "string"
+        ? row.class_section_id
+        : undefined,
+    enrollmentId:
+      typeof row.enrollment_id === "string" ? row.enrollment_id : undefined,
     completedAt: String(row.completed_at),
   };
 }

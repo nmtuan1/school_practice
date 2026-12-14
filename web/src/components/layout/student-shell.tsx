@@ -18,19 +18,29 @@ export function StudentShell({
   children,
   maxWidth = "1120px",
   displayUser,
+  academicYearCode,
 }: {
   children: React.ReactNode;
   maxWidth?: string;
   displayUser?: Pick<
     AppUser,
-    "fullName" | "avatarIcon" | "className" | "role" | "totalStars"
+    "fullName" | "avatarIcon" | "className" | "grade" | "role" | "totalStars"
   >;
+  academicYearCode?: string;
 }) {
-  const { currentUser, logout } = useApp();
+  const {
+    currentUser,
+    logout,
+    academicYears,
+    currentAcademicYearId,
+  } = useApp();
   const { showToast } = useToast();
   const router = useRouter();
   const pathname = usePathname();
   const viewer = displayUser ?? currentUser;
+  const contextYearCode =
+    academicYearCode ??
+    academicYears.find((year) => year.id === currentAcademicYearId)?.code;
 
   const handleLogout = async () => {
     try {
@@ -54,7 +64,10 @@ export function StudentShell({
               {viewer?.fullName ?? "Học sinh"}
             </p>
             <p className="mt-1 flex items-center gap-1.5 text-[13px] font-bold text-ink/55">
-              <span>Lớp {viewer?.className}</span>
+              <span>
+                {contextYearCode ? `Niên khóa ${contextYearCode} · ` : ""}
+                Lớp {viewer?.className} · Khối {viewer?.grade ?? 1}
+              </span>
               <span className="size-[3px] rounded-full bg-ink/25" aria-hidden />
               <span>
                 {viewer?.role === "teacher"

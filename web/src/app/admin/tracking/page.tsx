@@ -11,11 +11,7 @@ import { SelectInput } from "@/components/ui/field";
 import { TeacherCommentConversation } from "@/components/student/teacher-comment-conversation";
 import { useApp } from "@/lib/store";
 import { useToast } from "@/lib/toast";
-import {
-  ALL_GRADES,
-  SUBJECT_LIST,
-  SUBJECT_META,
-} from "@/lib/subjects";
+import { SUBJECT_LIST, SUBJECT_META } from "@/lib/subjects";
 import { sortTrackingStudents } from "@/lib/tracking-sort";
 import type {
   QuizTrackingStatus,
@@ -57,16 +53,20 @@ function formatDuration(seconds: number): string {
 }
 
 function TrackingContent() {
-  const { quizzes } = useApp();
+  const {
+    quizzes,
+    classSections,
+    enrollments,
+    selectedAcademicYearId,
+    selectedClassSectionId,
+  } = useApp();
   const { showToast } = useToast();
   const publishedQuizzes = useMemo(
     () => quizzes.filter((quiz) => quiz.isPublished),
     [quizzes],
   );
   const [selectedQuizId, setSelectedQuizId] = useState("");
-  const [gradeFilter, setGradeFilter] = useState("all");
   const [subjectFilter, setSubjectFilter] = useState("all");
-  const [classFilter, setClassFilter] = useState("all");
   const [tracking, setTracking] = useState<TrackingResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,11 +82,19 @@ function TrackingContent() {
     () =>
       publishedQuizzes.filter(
         (quiz) =>
-          (gradeFilter === "all" ||
-            quiz.grade === Number(gradeFilter)) &&
+          (!selectedClassSectionId ||
+            quiz.grade ===
+              classSections.find(
+                (section) => section.id === selectedClassSectionId,
+              )?.grade) &&
           (subjectFilter === "all" || quiz.subject === subjectFilter),
       ),
-    [publishedQuizzes, gradeFilter, subjectFilter],
+    [
+      classSections,
+      publishedQuizzes,
+      selectedClassSectionId,
+      subjectFilter,
+    ],
   );
 
   useEffect(() => {
@@ -153,34 +161,26 @@ function TrackingContent() {
   const selectedQuiz = filteredQuizzes.find(
     (quiz) => quiz.id === selectedQuizId,
   );
-  const classOptions = useMemo(() => {
-    const classes = new Set(
-      (tracking?.students ?? []).map((student) => student.className),
-    );
-    return [
-      { value: "all", label: "Tất cả lớp" },
-      ...[...classes]
-        .sort((a, b) => a.localeCompare(b, "vi"))
-        .map((className) => ({ value: className, label: `Lớp ${className}` })),
-    ];
-  }, [tracking]);
-  useEffect(() => {
-    if (
-      classFilter !== "all" &&
-      !classOptions.some((option) => option.value === classFilter)
-    ) {
-      setClassFilter("all");
-    }
-  }, [classFilter, classOptions]);
   const visibleStudents = useMemo(
     () =>
       sortTrackingStudents(
-        (tracking?.students ?? []).filter(
-          (student) =>
-            classFilter === "all" || student.className === classFilter,
-        ),
+        (tracking?.students ?? []).filter((student) => {
+          if (!selectedAcademicYearId) return true;
+          return enrollments.some(
+            (enrollment) =>
+              enrollment.userId === student.studentId &&
+              enrollment.academicYearId === selectedAcademicYearId &&
+              (!selectedClassSectionId ||
+                enrollment.classSectionId === selectedClassSectionId),
+          );
+        }),
       ),
-    [tracking, classFilter],
+    [
+      enrollments,
+      selectedAcademicYearId,
+      selectedClassSectionId,
+      tracking,
+    ],
   );
 
   const sendReminders = async (studentIds: string[]) => {
@@ -335,25 +335,7 @@ function TrackingContent() {
       </div>
 
       <Slab className="mt-4 px-5 py-5">
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <SelectInput
-            label="Khối/Lớp"
-            value={gradeFilter}
-            onChange={setGradeFilter}
-            options={[
-              { value: "all", label: "Tất cả khối/lớp" },
-              ...ALL_GRADES.map((grade) => ({
-                value: String(grade),
-                label: `Lớp ${grade}`,
-              })),
-            ]}
-          />
-          <SelectInput
-            label="Lớp học sinh"
-            value={classFilter}
-            onChange={setClassFilter}
-            options={classOptions}
-          />
+        <div className="grid gap-3 md:grid-cols-2">
           <SelectInput
             label="Môn học"
             value={subjectFilter}

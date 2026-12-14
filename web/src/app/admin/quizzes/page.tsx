@@ -11,7 +11,7 @@ import { Helper, SelectInput, TextAreaInput, TextInput } from "@/components/ui/f
 import { useToast } from "@/lib/toast";
 import { useApp } from "@/lib/store";
 import { isAllowedImageUrl } from "@/lib/quiz-image-validation";
-import { ALL_GRADES, SUBJECT_LIST, SUBJECT_META } from "@/lib/subjects";
+import { SUBJECT_LIST, SUBJECT_META } from "@/lib/subjects";
 import type { Question, QuestionType, Quiz } from "@/lib/types";
 
 const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
@@ -173,10 +173,16 @@ function validateDraft(quiz: Quiz): string[] {
 }
 
 function QuizManagementContent() {
-  const { quizzes, hydrated, updateQuiz, deleteQuiz } = useApp();
+  const {
+    quizzes,
+    hydrated,
+    updateQuiz,
+    deleteQuiz,
+    classSections,
+    selectedClassSectionId,
+  } = useApp();
   const { showToast } = useToast();
   const [subjectFilter, setSubjectFilter] = useState("");
-  const [gradeFilter, setGradeFilter] = useState("");
   const [selectedQuizId, setSelectedQuizId] = useState("");
   const [draft, setDraft] = useState<Quiz | null>(null);
   const [isDirty, setIsDirty] = useState(false);
@@ -192,7 +198,11 @@ function QuizManagementContent() {
         .filter(
           (quiz) =>
             (!subjectFilter || quiz.subject === subjectFilter) &&
-            (!gradeFilter || String(quiz.grade) === gradeFilter),
+            (!selectedClassSectionId ||
+              quiz.grade ===
+                classSections.find(
+                  (section) => section.id === selectedClassSectionId,
+                )?.grade),
         )
         .sort(
           (first, second) =>
@@ -201,7 +211,7 @@ function QuizManagementContent() {
             first.sortOrder - second.sortOrder ||
             first.title.localeCompare(second.title),
         ),
-    [gradeFilter, quizzes, subjectFilter],
+    [classSections, quizzes, selectedClassSectionId, subjectFilter],
   );
 
   const selectQuiz = (quizId: string) => {
@@ -219,10 +229,14 @@ function QuizManagementContent() {
     setErrors([]);
   };
 
-  const updateFilters = (subject: string, grade: string) => {
+  const updateFilters = (subject: string) => {
     const matchesFilters = (quiz: Quiz) =>
       (!subject || quiz.subject === subject) &&
-      (!grade || String(quiz.grade) === grade);
+      (!selectedClassSectionId ||
+        quiz.grade ===
+          classSections.find(
+            (section) => section.id === selectedClassSectionId,
+          )?.grade);
     if (
       selectedQuizId &&
       !quizzes.some((quiz) => quiz.id === selectedQuizId && matchesFilters(quiz))
@@ -239,7 +253,6 @@ function QuizManagementContent() {
       setErrors([]);
     }
     setSubjectFilter(subject);
-    setGradeFilter(grade);
   };
 
   const updateQuizField = (
@@ -386,28 +399,16 @@ function QuizManagementContent() {
         </div>
 
         <Slab className="px-5 py-5">
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-2">
             <SelectInput
               label="Môn học"
               value={subjectFilter}
-              onChange={(value) => updateFilters(value, gradeFilter)}
+              onChange={updateFilters}
               options={[
                 { value: "", label: "Tất cả môn học" },
                 ...SUBJECT_LIST.map((subject) => ({
                   value: subject.id,
                   label: `${subject.emoji} ${subject.name}`,
-                })),
-              ]}
-            />
-            <SelectInput
-              label="Khối lớp"
-              value={gradeFilter}
-              onChange={(value) => updateFilters(subjectFilter, value)}
-              options={[
-                { value: "", label: "Tất cả khối lớp" },
-                ...ALL_GRADES.map((grade) => ({
-                  value: String(grade),
-                  label: `Lớp ${grade}`,
                 })),
               ]}
             />

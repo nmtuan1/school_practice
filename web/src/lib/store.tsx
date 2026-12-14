@@ -11,11 +11,14 @@ import {
 import { DEFAULT_SETTINGS } from "@/data/seed";
 import { accuracyOf, starsForAccuracy } from "./scoring";
 import type {
+  AcademicYear,
   AppSettings,
+  ClassSection,
   Question,
   Quiz,
   QuizAttempt,
   QuizReminder,
+  StudentEnrollment,
   SubjectId,
   TeacherCommentMessage,
   User,
@@ -29,6 +32,14 @@ interface PersistedState {
   settings: AppSettings;
   teacherComments: TeacherCommentMessage[];
   quizReminders: QuizReminder[];
+  academicYears: AcademicYear[];
+  classSections: ClassSection[];
+  enrollments: StudentEnrollment[];
+  historyQuizzes: Quiz[];
+  currentAcademicYearId: string | null;
+  currentClassSectionId: string | null;
+  selectedAcademicYearId: string | null;
+  selectedClassSectionId: string | null;
 }
 
 const initialState: PersistedState = {
@@ -39,11 +50,37 @@ const initialState: PersistedState = {
   settings: DEFAULT_SETTINGS,
   teacherComments: [],
   quizReminders: [],
+  academicYears: [],
+  classSections: [],
+  enrollments: [],
+  historyQuizzes: [],
+  currentAcademicYearId: null,
+  currentClassSectionId: null,
+  selectedAcademicYearId: null,
+  selectedClassSectionId: null,
 };
 
-interface BootstrapResponse extends Omit<PersistedState, "teacherComments"> {
+interface BootstrapResponse
+  extends Omit<
+    PersistedState,
+    | "teacherComments"
+    | "currentAcademicYearId"
+    | "currentClassSectionId"
+    | "selectedAcademicYearId"
+    | "selectedClassSectionId"
+    | "academicYears"
+    | "classSections"
+    | "enrollments"
+    | "historyQuizzes"
+  > {
   currentUser: User;
   teacherComments?: TeacherCommentMessage[];
+  currentAcademicYearId?: string | null;
+  currentClassSectionId?: string | null;
+  academicYears?: AcademicYear[];
+  classSections?: ClassSection[];
+  enrollments?: StudentEnrollment[];
+  historyQuizzes?: Quiz[];
 }
 
 async function apiRequest<T>(
@@ -88,6 +125,7 @@ export interface NewStudentInput {
   className: string;
   grade: number;
   avatarIcon: string;
+  academicYearId: string;
 }
 
 interface AppContextValue extends PersistedState {
@@ -125,11 +163,27 @@ interface AppContextValue extends PersistedState {
     message: string,
   ) => Promise<TeacherCommentMessage>;
   dismissQuizReminder: (reminderId: string) => Promise<void>;
+  selectAcademicContext: (
+    academicYearId: string | null,
+    classSectionId: string | null,
+  ) => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
 
 function applyBootstrap(data: BootstrapResponse): PersistedState {
+  const academicYears = data.academicYears ?? [];
+  const classSections = data.classSections ?? [];
+  const currentAcademicYearId =
+    data.currentAcademicYearId ??
+    academicYears.find((year) => year.isCurrent)?.id ??
+    null;
+  const currentClassSectionId =
+    data.currentClassSectionId ??
+    classSections.find(
+      (section) => section.academicYearId === currentAcademicYearId,
+    )?.id ??
+    null;
   return {
     currentUserId: data.currentUser.id,
     users: data.users,
@@ -138,6 +192,14 @@ function applyBootstrap(data: BootstrapResponse): PersistedState {
     settings: data.settings,
     teacherComments: data.teacherComments ?? [],
     quizReminders: data.quizReminders ?? [],
+    academicYears,
+    classSections,
+    enrollments: data.enrollments ?? [],
+    historyQuizzes: data.historyQuizzes ?? [],
+    currentAcademicYearId,
+    currentClassSectionId,
+    selectedAcademicYearId: currentAcademicYearId,
+    selectedClassSectionId: currentClassSectionId,
   };
 }
 
@@ -165,6 +227,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ? payload.error
             : "Không thể tải dữ liệu từ máy chủ.",
         );
+
       }
       setState(applyBootstrap(payload as BootstrapResponse));
       setBackendError(null);
@@ -185,6 +248,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     () => state.users.find((user) => user.id === state.currentUserId) ?? null,
     [state.users, state.currentUserId],
   );
+
+  const selectAcademicContext = useCallback<
+    AppContextValue["selectAcademicContext"]
+  >((academicYearId, classSectionId) => {
+    setState((previous) => ({
+      ...previous,
+      selectedAcademicYearId: academicYearId,
+      selectedClassSectionId: classSectionId,
+    }));
+  }, []);
 
   const login = useCallback<AppContextValue["login"]>(
     async (username, password, remember) => {
@@ -445,6 +518,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       resetStudentPassword,
       replyToTeacherComment,
       dismissQuizReminder,
+      selectAcademicContext,
     }),
     [
       state,
@@ -464,6 +538,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       resetStudentPassword,
       replyToTeacherComment,
       dismissQuizReminder,
+      selectAcademicContext,
     ],
   );
 

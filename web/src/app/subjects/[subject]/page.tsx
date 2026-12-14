@@ -37,10 +37,11 @@ function SubjectContent() {
   const [exportingQuizId, setExportingQuizId] = useState<string | null>(null);
 
   const isStaff = isStaffRole(currentUser?.role);
+  const currentGrade = currentUser?.grade ?? 1;
 
   const subjectQuizzes = useMemo(
-    () => (subject ? quizzesFor(quizzes, subject.id, 1) : []),
-    [quizzes, subject],
+    () => (subject ? quizzesFor(quizzes, subject.id, currentGrade) : []),
+    [currentGrade, quizzes, subject],
   );
   const subjectAttempts = useMemo(
     () =>
@@ -98,7 +99,7 @@ function SubjectContent() {
     : [];
   const weakQuiz = weakReviewQuestions[0]?.quiz;
   const subjectEnabled =
-    settings.gradeSubjects[currentUser?.grade ?? 1]?.[subject.id] ?? false;
+    settings.gradeSubjects[currentGrade]?.[subject.id] ?? false;
   const isEnglishPractice = subject.id === "tieng-anh";
   const subjectLabel = isEnglishPractice ? "English" : subject.name;
 
@@ -158,8 +159,8 @@ function SubjectContent() {
             </h1>
             <p className="mt-1.5 text-[14px] font-bold text-ink/55 md:text-[14.5px]">
               {isEnglishPractice
-                ? `Grade 1 · Term 1 · ${subjectQuizzes.length} practice sets`
-                : `Lớp 1 · Học kỳ 1 · ${subjectQuizzes.length} bài luyện tập`}
+                ? `Grade ${currentGrade} · Term 1 · ${subjectQuizzes.length} practice sets`
+                : `Lớp ${currentGrade} · Học kỳ 1 · ${subjectQuizzes.length} bài luyện tập`}
             </p>
           </div>
         </div>

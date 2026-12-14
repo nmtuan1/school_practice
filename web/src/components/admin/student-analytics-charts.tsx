@@ -1,5 +1,4 @@
 import { Slab } from "@/components/ui/card";
-import { SelectInput } from "@/components/ui/field";
 
 export interface StudentAnalyticsDatum {
   id: string;
@@ -13,9 +12,6 @@ export interface StudentAnalyticsDatum {
 
 interface StudentAnalyticsChartsProps {
   students: StudentAnalyticsDatum[];
-  classFilter: string;
-  classOptions: { value: string; label: string }[];
-  onClassFilterChange: (value: string) => void;
   loading: boolean;
   error: string | null;
 }
@@ -112,30 +108,17 @@ function StudentMetricChart({
 
 export function StudentAnalyticsCharts({
   students,
-  classFilter,
-  classOptions,
-  onClassFilterChange,
   loading,
   error,
 }: StudentAnalyticsChartsProps) {
   return (
     <Slab className="mt-4 px-5 py-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h3 className="text-[18px] font-black">Thống kê học tập</h3>
-          <p className="mt-1 text-[12px] font-semibold text-ink/50">
-            So sánh từng học sinh; phần trăm là số câu đúng trên tổng số câu đã
-            làm.
-          </p>
-        </div>
-        <div className="w-full sm:max-w-xs">
-          <SelectInput
-            label="Lọc biểu đồ theo khối/lớp"
-            value={classFilter}
-            onChange={onClassFilterChange}
-            options={classOptions}
-          />
-        </div>
+      <div>
+        <h3 className="text-[18px] font-black">Thống kê học tập</h3>
+        <p className="mt-1 text-[12px] font-semibold text-ink/50">
+          So sánh từng học sinh trong lớp đang chọn; phần trăm là số câu đúng trên
+          tổng số câu đã làm.
+        </p>
       </div>
 
       {loading ? (
@@ -157,7 +140,7 @@ export function StudentAnalyticsCharts({
               key={chart.title}
               students={students}
               chart={chart}
-              showClass={classFilter === "all"}
+              showClass={false}
             />
           ))}
         </div>

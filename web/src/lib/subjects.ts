@@ -2,7 +2,11 @@ import {
   Bot,
   BookOpen,
   Calculator,
+  FlaskConical,
+  Globe2,
   Languages,
+  Landmark,
+  Atom,
   type LucideIcon,
 } from "lucide-react";
 import { SUBJECT_CODES, type SubjectId, type SpeechLang } from "./types";
@@ -60,6 +64,46 @@ export const SUBJECT_META: Record<SubjectId, SubjectMeta> = {
     speechLang: "vi-VN",
     icon: Bot,
   },
+  "lich-su": {
+    id: "lich-su",
+    name: "Lịch sử",
+    emoji: "🏛️",
+    color: "#d97706",
+    tint: "#fff3df",
+    edge: "#d97706",
+    speechLang: "vi-VN",
+    icon: Landmark,
+  },
+  "dia-li": {
+    id: "dia-li",
+    name: "Địa lý",
+    emoji: "🌏",
+    color: "var(--color-ok)",
+    tint: "#e5f7ef",
+    edge: "#059669",
+    speechLang: "vi-VN",
+    icon: Globe2,
+  },
+  "vat-li": {
+    id: "vat-li",
+    name: "Vật lý",
+    emoji: "⚛️",
+    color: "#4f46e5",
+    tint: "#eef2ff",
+    edge: "#4f46e5",
+    speechLang: "vi-VN",
+    icon: Atom,
+  },
+  "hoa-hoc": {
+    id: "hoa-hoc",
+    name: "Hóa học",
+    emoji: "⚗️",
+    color: "var(--color-err)",
+    tint: "#fdeeee",
+    edge: "#dc2626",
+    speechLang: "vi-VN",
+    icon: FlaskConical,
+  },
 };
 
 export const SUBJECT_LIST = SUBJECT_CODES.map((id) => SUBJECT_META[id]);
@@ -73,3 +117,12 @@ export function getSubject(value: string | undefined): SubjectMeta | null {
 }
 
 export const ALL_GRADES = Array.from({ length: 12 }, (_, i) => i + 1);
+
+export function isSubjectAvailableForGrade(
+  subjectId: SubjectId,
+  grade: number,
+): boolean {
+  if (subjectId === "lich-su" || subjectId === "dia-li") return grade >= 3;
+  if (subjectId === "vat-li" || subjectId === "hoa-hoc") return grade >= 6;
+  return true;
+}

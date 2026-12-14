@@ -32,7 +32,11 @@ import {
   buildClassRankings,
   sortStudentsByClassRank,
 } from "@/lib/student-rankings";
-import { ALL_GRADES, SUBJECT_LIST } from "@/lib/subjects";
+import {
+  ALL_GRADES,
+  SUBJECT_LIST,
+  isSubjectAvailableForGrade,
+} from "@/lib/subjects";
 
 interface StudentActivityRecord {
   userId: string;
@@ -53,6 +57,11 @@ export function AdminSettingsContent({
     quizzes,
     addStudent,
     resetStudentPassword,
+    academicYears,
+    classSections,
+    enrollments,
+    selectedAcademicYearId,
+    selectedClassSectionId,
   } = useApp();
   const { showToast } = useToast();
 
@@ -60,79 +69,78 @@ export function AdminSettingsContent({
   const [studentActivity, setStudentActivity] = useState<
     StudentActivityRecord[]
   >([]);
-  const [chartClassFilter, setChartClassFilter] = useState("all");
   const [progressLoading, setProgressLoading] = useState(true);
   const [progressError, setProgressError] = useState<string | null>(null);
   const [draftSettings, setDraftSettings] = useState<AppSettings>(settings);
   const [isSaving, setIsSaving] = useState(false);
   const [saveSucceeded, setSaveSucceeded] = useState(false);
-  const [selectedSubjectGrade, setSelectedSubjectGrade] = useState("1");
   const [form, setForm] = useState({
     fullName: "",
     username: "",
     className: "1A",
     grade: "1",
     avatarIcon: "🐰",
+    academicYearId: selectedAcademicYearId ?? "",
   });
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
-  const students = useMemo(
-    () => users.filter((u) => u.role === "student"),
-    [users],
-  );
+  const students = useMemo(() => {
+    const studentUsers = users.filter((u) => u.role === "student");
+    if (!selectedAcademicYearId) return studentUsers;
+
+    const selectedSection = classSections.find(
+      (section) => section.id === selectedClassSectionId,
+    );
+    const filteredUsers = studentUsers.filter((student) => {
+      const enrollment = enrollments.find(
+        (item) =>
+          item.userId === student.id &&
+          item.academicYearId === selectedAcademicYearId &&
+          (!selectedClassSectionId ||
+            item.classSectionId === selectedClassSectionId),
+      );
+      return Boolean(enrollment);
+    });
+
+    return filteredUsers.map((student) => {
+      if (!selectedSection) return student;
+      return {
+        ...student,
+        grade: selectedSection.grade,
+        className: selectedSection.className,
+      };
+    });
+  }, [
+    classSections,
+    enrollments,
+    selectedAcademicYearId,
+    selectedClassSectionId,
+    users,
+  ]);
   const classRankings = useMemo(() => buildClassRankings(students), [students]);
   const orderedStudents = useMemo(
     () => sortStudentsByClassRank(students, classRankings),
     [students, classRankings],
   );
-  const classOptions = useMemo(() => {
-    const classes = new Map<string, { grade: number; className: string }>();
-    for (const student of students) {
-      const classKey = `${student.grade}:${student.className}`;
-      classes.set(classKey, {
-        grade: student.grade,
-        className: student.className,
-      });
-    }
-    return [
-      { value: "all", label: "Tất cả khối/lớp" },
-      ...[...classes.entries()]
-        .sort(
-          ([, first], [, second]) =>
-            first.grade - second.grade ||
-            first.className.localeCompare(second.className, "vi"),
-        )
-        .map(([value, studentClass]) => ({
-          value,
-          label: `Khối ${studentClass.grade} · Lớp ${studentClass.className}`,
-        })),
-    ];
-  }, [students]);
   const activityByStudent = useMemo(
     () => new Map(studentActivity.map((activity) => [activity.userId, activity])),
     [studentActivity],
   );
   const chartStudents = useMemo<StudentAnalyticsDatum[]>(
     () =>
-      students
-        .filter(
-          (student) =>
-            chartClassFilter === "all" ||
-            `${student.grade}:${student.className}` === chartClassFilter,
-        )
-        .map((student) => {
-          const activity = activityByStudent.get(student.id);
-          return {
-            id: student.id,
-            fullName: student.fullName,
-            grade: student.grade,
-            className: student.className,
-            attemptsCount: activity?.attemptsCount ?? 0,
-            completedQuizzesCount: activity?.completedQuizzesCount ?? 0,
-            accuracyPct: activity?.accuracyPct ?? null,
-          };
-        }),
-    [students, chartClassFilter, activityByStudent],
+      students.map((student) => {
+        const activity = activityByStudent.get(student.id);
+        return {
+          id: student.id,
+          fullName: student.fullName,
+          grade: student.grade,
+          className: student.className,
+          attemptsCount: activity?.attemptsCount ?? 0,
+          completedQuizzesCount: activity?.completedQuizzesCount ?? 0,
+          accuracyPct: activity?.accuracyPct ?? null,
+        };
+      }),
+    [students, activityByStudent],
   );
   const loadStudentProgress = useCallback(async () => {
     setProgressLoading(true);
@@ -171,6 +179,17 @@ export function AdminSettingsContent({
   useEffect(() => {
     setDraftSettings(settings);
   }, [settings]);
+
+  useEffect(() => {
+    setForm((current) =>
+      current.academicYearId
+        ? current
+        : {
+            ...current,
+            academicYearId: selectedAcademicYearId ?? "",
+          },
+    );
+  }, [selectedAcademicYearId]);
 
   useEffect(() => {
     if (studentsOnly) {
@@ -235,6 +254,7 @@ export function AdminSettingsContent({
       className: form.className,
       grade: Number(form.grade),
       avatarIcon: form.avatarIcon,
+      academicYearId: form.academicYearId,
     });
     if (error) {
       setFormErrors({ username: error });
@@ -243,7 +263,14 @@ export function AdminSettingsContent({
     setFormErrors({});
     setStudentFormOpen(false);
     showToast(`Đã thêm học sinh ${form.fullName.trim()}.`, "success");
-    setForm({ fullName: "", username: "", className: "1A", grade: "1", avatarIcon: "🐰" });
+    setForm({
+      fullName: "",
+      username: "",
+      className: "1A",
+      grade: "1",
+      avatarIcon: "🐰",
+      academicYearId: selectedAcademicYearId ?? "",
+    });
   };
 
   return (
@@ -336,24 +363,18 @@ export function AdminSettingsContent({
             <Slab className="px-5 py-5">
             <h2 className="text-[18px] font-black">Môn học theo khối</h2>
             <p className="mt-1 text-[13px] font-semibold text-ink/55">
-              Chọn khối để bật hoặc tắt từng môn học cho toàn trường.
+              Môn học theo khối đang chọn ở thanh trên cùng.
             </p>
-            <div className="mt-3">
-              <SelectInput
-                label="Khối/Lớp"
-                value={selectedSubjectGrade}
-                onChange={setSelectedSubjectGrade}
-                options={ALL_GRADES.map((grade) => ({
-                  value: String(grade),
-                  label: `Lớp ${grade}`,
-                }))}
-              />
-            </div>
             <div className="mt-3 divide-y divide-ink/8">
               {SUBJECT_LIST.map((subject) => {
-                const grade = Number(selectedSubjectGrade);
+                const grade =
+                  classSections.find(
+                    (section) => section.id === selectedClassSectionId,
+                  )?.grade ?? 1;
+                const available = isSubjectAvailableForGrade(subject.id, grade);
                 const checked =
-                  draftSettings.gradeSubjects[grade]?.[subject.id] ?? false;
+                  available &&
+                  (draftSettings.gradeSubjects[grade]?.[subject.id] ?? false);
                 const count = quizzes.filter(
                   (q) =>
                     q.subject === subject.id &&
@@ -380,6 +401,7 @@ export function AdminSettingsContent({
                     </div>
                     <Switch
                       checked={checked}
+                      disabled={!available}
                       onChange={(next) =>
                       setDraftSettings((current) => {
                         const gradeSubjects = {
@@ -551,15 +573,6 @@ export function AdminSettingsContent({
           </p>
         ) : null}
 
-        <StudentAnalyticsCharts
-          students={chartStudents}
-          classFilter={chartClassFilter}
-          classOptions={classOptions}
-          onClassFilterChange={setChartClassFilter}
-          loading={progressLoading}
-          error={progressError}
-        />
-
         {studentFormOpen ? (
           <form
             onSubmit={submitStudent}
@@ -594,6 +607,17 @@ export function AdminSettingsContent({
                 onChange={(v) => setForm({ ...form, grade: v })}
                 options={ALL_GRADES.map((g) => ({ value: g, label: `Lớp ${g}` }))}
               />
+              <SelectInput
+                label="Niên khóa"
+                value={form.academicYearId}
+                onChange={(v) =>
+                  setForm({ ...form, academicYearId: v })
+                }
+                options={academicYears.map((year) => ({
+                  value: year.id,
+                  label: year.code,
+                }))}
+              />
             </div>
             <div className="mt-3">
               <p className="mb-2 text-[14px] font-extrabold">Ảnh đại diện</p>
@@ -622,6 +646,12 @@ export function AdminSettingsContent({
             <Helper>Mật khẩu tạm mặc định là 123456.</Helper>
           </form>
         ) : null}
+
+        <StudentAnalyticsCharts
+          students={chartStudents}
+          loading={progressLoading}
+          error={progressError}
+        />
 
         <div className="mt-3 space-y-2">
           {orderedStudents.map((student) => {

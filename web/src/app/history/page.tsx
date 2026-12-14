@@ -25,11 +25,16 @@ function HistoryContent() {
   const {
     currentUser,
     quizzes,
+    historyQuizzes,
     attempts,
     teacherComments,
     replyToTeacherComment,
+    academicYears,
+    classSections,
+    currentAcademicYearId,
   } = useApp();
   const [filter, setFilter] = useState<SubjectId | "all">("all");
+  const [academicYearFilter, setAcademicYearFilter] = useState("all");
 
   const progress = useMemo(
     () =>
@@ -53,15 +58,22 @@ function HistoryContent() {
     null,
   );
 
-  const filtered =
-    filter === "all" ? myAttempts : myAttempts.filter((a) => a.subject === filter);
+  const filtered = myAttempts.filter(
+    (attempt) =>
+      (filter === "all" || attempt.subject === filter) &&
+      (academicYearFilter === "all" ||
+        (attempt.academicYearId ?? currentAcademicYearId) ===
+          academicYearFilter),
+  );
   const overallComments = teacherComments.filter(
     (comment) => comment.attemptId === null,
   );
   const hasOverallFeedback = hasStaffComment(overallComments);
 
   const quizTitle = (quizId: string) =>
-    quizzes.find((q) => q.id === quizId)?.title ?? quizId;
+    (historyQuizzes.length > 0 ? historyQuizzes : quizzes).find(
+      (q) => q.id === quizId,
+    )?.title ?? quizId;
 
   return (
     <StudentShell>
@@ -155,6 +167,28 @@ function HistoryContent() {
         })}
       </div>
 
+      <div className="mt-3 flex items-center gap-2">
+        <label
+          htmlFor="history-academic-year"
+          className="text-[13px] font-extrabold text-ink/55"
+        >
+          Niên khóa
+        </label>
+        <select
+          id="history-academic-year"
+          value={academicYearFilter}
+          onChange={(event) => setAcademicYearFilter(event.target.value)}
+          className="h-11 rounded-xl border border-ink/10 bg-white px-3 text-[13px] font-extrabold text-ink"
+        >
+          <option value="all">Tất cả niên khóa</option>
+          {academicYears.map((year) => (
+            <option key={year.id} value={year.id}>
+              {year.code}
+            </option>
+          ))}
+        </select>
+      </div>
+
       <div className="mt-3">
         {filtered.length === 0 ? (
           <Slab className="flex flex-col items-center gap-2 px-6 py-12 text-center">
@@ -187,6 +221,16 @@ function HistoryContent() {
               attempt.id,
             );
             const hasFeedback = hasStaffComment(attemptComments);
+            const attemptAcademicYearId =
+              attempt.academicYearId ?? currentAcademicYearId;
+            const attemptYear = academicYears.find(
+              (year) => year.id === attemptAcademicYearId,
+            );
+            const attemptSection = classSections.find(
+              (section) => section.id === attempt.classSectionId,
+            );
+            const isCurrentAcademicYear =
+              attemptAcademicYearId === currentAcademicYearId;
             return (
               <div
                 key={attempt.id}
@@ -219,6 +263,11 @@ function HistoryContent() {
                     {attempt.score}/{attempt.totalQuestions} câu ·{" "}
                     {attempt.accuracyPct}% · {formatDuration(attempt.durationSeconds)}
                   </p>
+                  <p className="mt-1 text-[11.5px] font-bold text-ink/45">
+                    {attemptYear ? `Niên khóa ${attemptYear.code} · ` : ""}
+                    Lớp {attemptSection?.className ?? currentUser?.className} ·
+                    Khối {attemptSection?.grade ?? attempt.grade}
+                  </p>
                 </div>
 
                 <div className="flex items-center gap-3 md:justify-end">
@@ -250,13 +299,15 @@ function HistoryContent() {
                       Không có câu sai
                     </span>
                   )}
-                  <Link
-                    href={`/quiz/${attempt.quizId}`}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-extrabold text-ink/70 transition-colors hover:bg-ink/5 hover:text-ink"
-                  >
-                    <RotateCcw size={15} strokeWidth={2.25} />
-                    Làm lại
-                  </Link>
+                  {isCurrentAcademicYear ? (
+                    <Link
+                      href={`/quiz/${attempt.quizId}`}
+                      className="inline-flex h-10 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-extrabold text-ink/70 transition-colors hover:bg-ink/5 hover:text-ink"
+                    >
+                      <RotateCcw size={15} strokeWidth={2.25} />
+                      Làm lại
+                    </Link>
+                  ) : null}
                 </div>
               </div>
             );

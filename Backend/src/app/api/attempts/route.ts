@@ -4,6 +4,10 @@ import {
   errorResponse,
   readJson,
 } from "@/lib/server/auth";
+import {
+  assignedQuizIds,
+  resolveStudentAcademicContext,
+} from "@/lib/server/academic-years";
 import { settingsFromRows, toAttempt, toQuiz } from "@/lib/server/models";
 import { getSupabase } from "@/lib/server/supabase";
 import { accuracyOf, starsForAccuracy } from "@/lib/scoring";
@@ -78,6 +82,11 @@ export async function POST(request: Request) {
     }
 
     const db = getSupabase();
+    const studentContext = await resolveStudentAcademicContext(db, user.id);
+    const currentGrade = studentContext?.classSection.grade ?? user.grade;
+    const assignedIds = studentContext
+      ? await assignedQuizIds(db, studentContext)
+      : null;
     const [quizResult, settingsResult] = await Promise.all([
       db
         .from("quizzes")
@@ -94,8 +103,11 @@ export async function POST(request: Request) {
     }
     const quizRow = quizResult.data;
     const quiz = toQuiz(quizRow);
-    if (quiz.grade !== user.grade) {
+    if (quiz.grade !== currentGrade) {
       throw new ApiError("Bộ đề này không thuộc khối lớp của tài khoản.", 403);
+    }
+    if (assignedIds !== null && !assignedIds.includes(quiz.id)) {
+      throw new ApiError("Bộ đề chưa được gán cho niên khóa này.", 403);
     }
     const settings = settingsFromRows(settingsResult.data ?? []);
     if (
@@ -149,6 +161,9 @@ export async function POST(request: Request) {
       p_duration_seconds: Math.floor(body.durationSeconds),
       p_wrong_question_ids: wrongQuestionIds,
       p_answers_snapshot: answers,
+      p_academic_year_id: studentContext?.academicYear.id ?? null,
+      p_class_section_id: studentContext?.classSection.id ?? null,
+      p_enrollment_id: studentContext?.enrollment.id ?? null,
     });
     if (error) {
       throw new Error(`Không thể lưu kết quả vào cơ sở dữ liệu: ${error.message}`);

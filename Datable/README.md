@@ -4,6 +4,9 @@
 - `migrations/20261212_teacher_comments.sql`: schema nhận xét đời đầu.
 - `migrations/20261212_teacher_comments_v2.sql`: chuyển nhận xét cũ (nếu có)
   sang luồng trao đổi giữa giáo viên và học sinh.
+- `migrations/20261214_academic_years.sql`: thêm niên khóa, lớp học theo niên
+  khóa, ghi danh học sinh và gán đề; đồng thời lưu snapshot niên khóa trong
+  kết quả làm bài và phiên bản đề trong ngân hàng.
 - `src/types.ts`: kiểu dữ liệu dùng chung giữa giao diện và backend.
 - `src/defaults.ts`: cấu hình mặc định.
 - `src/mockQuizzes.ts`: 14 bộ đề mẫu Lớp 1 được dùng bởi seed script.
@@ -32,6 +35,13 @@ Nếu database đã được khởi tạo trước khi có luồng trao đổi n
 [`migrations/20261212_teacher_comments_v2.sql`](./migrations/20261212_teacher_comments_v2.sql)
 trong Supabase SQL Editor trước khi deploy phiên bản mới. Migration này tạo
 bảng hội thoại và chuyển các nhận xét cũ nếu bảng đời đầu đã tồn tại.
+
+Nếu database đã được khởi tạo trước khi có quản lý niên khóa, chạy
+[`migrations/20261214_academic_years.sql`](./migrations/20261214_academic_years.sql)
+trong Supabase SQL Editor trước khi deploy. Migration tạo niên khóa mặc định
+`2026-2027`, chuyển học sinh hiện tại thành ghi danh năm đó và gán các đề hiện
+có cho niên khóa này. Các đề hiện có được đặt thành version 1; khi sửa đề đã
+có lượt làm bài, hệ thống tạo version mới thay vì ghi đè nội dung cũ.
 
 ## Cấp quyền giáo viên
 

@@ -4,6 +4,7 @@ import {
   readJson,
   staffUser,
 } from "@/lib/server/auth";
+import { resolveStudentAcademicContext } from "@/lib/server/academic-years";
 import { getSupabase } from "@/lib/server/supabase";
 
 const PAGE_SIZE = 1000;
@@ -92,7 +93,7 @@ function toMessage(row: {
 }
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ userId: string }> },
 ) {
   try {
@@ -103,6 +104,13 @@ export async function GET(
     }
 
     const db = getSupabase();
+    const academicYearId =
+      new URL(request.url).searchParams.get("academicYearId") ?? undefined;
+    const academicContext = await resolveStudentAcademicContext(
+      db,
+      userId,
+      academicYearId,
+    );
     const [
       student,
       progressResult,
@@ -132,6 +140,13 @@ export async function GET(
     if (remindersResult.error) {
       throw new Error(remindersResult.error.message);
     }
+    const currentStudent = academicContext
+      ? {
+          ...student,
+          grade: academicContext.classSection.grade,
+          class_name: academicContext.classSection.className,
+        }
+      : student;
 
     const quizIds = [...new Set(attempts.map((attempt) => String(attempt.quiz_id)))];
     const quizResult =
@@ -164,14 +179,14 @@ export async function GET(
 
     return Response.json({
       student: {
-        id: String(student.id),
-        username: String(student.username),
-        fullName: String(student.full_name),
-        avatarIcon: String(student.avatar_icon),
-        grade: Number(student.grade),
-        className: String(student.class_name),
-        totalStars: Number(student.total_stars),
-        isActive: Boolean(student.is_active),
+        id: String(currentStudent.id),
+        username: String(currentStudent.username),
+        fullName: String(currentStudent.full_name),
+        avatarIcon: String(currentStudent.avatar_icon),
+        grade: Number(currentStudent.grade),
+        className: String(currentStudent.class_name),
+        totalStars: Number(currentStudent.total_stars),
+        isActive: Boolean(currentStudent.is_active),
       },
       progress: (progressResult.data ?? []).map((row) => ({
         grade: Number(row.grade),

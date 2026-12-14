@@ -73,6 +73,8 @@ export async function POST(request: Request) {
       .from("quizzes")
       .insert({
         id,
+        bank_id: id,
+        version: 1,
         grade: body.grade,
         subject: body.subject,
         topic: body.topic.trim(),

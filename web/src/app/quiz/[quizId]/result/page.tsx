@@ -31,13 +31,18 @@ function ResultContent() {
   const {
     currentUser,
     quizzes,
+    historyQuizzes,
     attempts,
     teacherComments,
     replyToTeacherComment,
+    academicYears,
+    classSections,
   } = useApp();
 
   const requestedAttemptId = searchParams.get("attempt");
-  const quiz = quizzes.find((q) => q.id === params.quizId);
+  const quiz = [...quizzes, ...historyQuizzes].find(
+    (q) => q.id === params.quizId,
+  );
   const latest = currentUser
     ? requestedAttemptId
       ? attempts.find(
@@ -143,6 +148,12 @@ function ResultContent() {
   const wrongQuestions = latest.wrongQuestionIds
     .map((id) => quiz.questions.find((q) => q.id === id))
     .filter((q): q is NonNullable<typeof q> => Boolean(q));
+  const attemptYear = academicYears.find(
+    (year) => year.id === latest.academicYearId,
+  );
+  const attemptSection = classSections.find(
+    (section) => section.id === latest.classSectionId,
+  );
 
   return (
     <div className="min-h-screen bg-page pb-14">
@@ -158,6 +169,12 @@ function ResultContent() {
           <span className="num inline-flex items-center gap-1.5 rounded-lg bg-[#fff3df] px-2.5 py-1 text-[13px] font-bold">
             ⭐ {currentUser?.totalStars ?? 0}
           </span>
+        </div>
+
+        <div className="mb-3 rounded-xl border border-ink/8 bg-white px-4 py-3 text-[13px] font-extrabold text-ink/65">
+          {attemptYear ? `Niên khóa ${attemptYear.code} · ` : ""}
+          Lớp {attemptSection?.className ?? currentUser?.className} · Khối{" "}
+          {attemptSection?.grade ?? latest.grade}
         </div>
 
         <Slab className="px-5 py-7 text-center md:px-9 md:py-8">

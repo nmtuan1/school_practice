@@ -3,7 +3,16 @@
  * mock objects can be swapped for real rows without reshaping the UI.
  */
 
-export const SUBJECT_CODES = ["toan", "tieng-viet", "tieng-anh", "ai-digital"] as const;
+export const SUBJECT_CODES = [
+  "toan",
+  "tieng-viet",
+  "tieng-anh",
+  "ai-digital",
+  "lich-su",
+  "dia-li",
+  "vat-li",
+  "hoa-hoc",
+] as const;
 export type SubjectId = (typeof SUBJECT_CODES)[number];
 
 export type QuestionType =
@@ -85,6 +94,47 @@ export interface User {
   createdAt: string;
 }
 
+export interface AcademicYear {
+  id: string;
+  code: string;
+  startDate: string;
+  endDate: string;
+  isCurrent: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ClassSection {
+  id: string;
+  academicYearId: string;
+  grade: number;
+  className: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StudentEnrollment {
+  id: string;
+  userId: string;
+  academicYearId: string;
+  classSectionId: string;
+  grade: number;
+  createdAt: string;
+}
+
+export interface QuizAssignment {
+  id: string;
+  academicYearId: string;
+  quizId: string;
+  grade: number;
+  classSectionId: string | null;
+  isPublished: boolean;
+  availableFrom: string | null;
+  availableUntil: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface TeacherCommentMessage {
   id: string;
   studentId: string;
@@ -122,6 +172,8 @@ export interface QuizTrackingStudent {
 /** quizzes table */
 export interface Quiz {
   id: string;
+  bankId?: string;
+  version?: number;
   grade: number;
   subject: SubjectId;
   topic: string;
@@ -149,6 +201,9 @@ export interface QuizAttempt {
   durationSeconds: number;
   wrongQuestionIds: string[];
   answersSnapshot?: Record<string, string>;
+  academicYearId?: string;
+  classSectionId?: string;
+  enrollmentId?: string;
   completedAt: string;
 }
 

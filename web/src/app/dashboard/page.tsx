@@ -24,6 +24,7 @@ import { hasStaffComment } from "@/lib/student-comments";
 import { useApp } from "@/lib/store";
 import { useToast } from "@/lib/toast";
 import {
+  ALL_GRADES,
   SUBJECT_LIST,
   SUBJECT_META,
   type SubjectMeta,
@@ -130,6 +131,11 @@ function DashboardContent() {
     replyToTeacherComment,
     quizReminders,
     dismissQuizReminder,
+    academicYears,
+    classSections,
+    enrollments,
+    selectedAcademicYearId,
+    selectedClassSectionId,
   } = useApp();
   const { showToast } = useToast();
   const [selectedStudentId, setSelectedStudentId] = useState("");
@@ -144,8 +150,11 @@ function DashboardContent() {
     setStudentViewError(null);
     setStudentDetails(null);
     try {
+      const yearQuery = selectedAcademicYearId
+        ? `?academicYearId=${encodeURIComponent(selectedAcademicYearId)}`
+        : "";
       const response = await fetch(
-        `/api/admin/students/${encodeURIComponent(studentId)}/comments`,
+        `/api/admin/students/${encodeURIComponent(studentId)}/comments${yearQuery}`,
         { credentials: "same-origin" },
       );
       const payload = (await response.json().catch(() => null)) as
@@ -172,7 +181,7 @@ function DashboardContent() {
     } finally {
       setStudentViewLoading(false);
     }
-  }, []);
+  }, [selectedAcademicYearId]);
 
   useEffect(() => {
     if (!isStaff || !selectedStudentId) {
@@ -184,21 +193,54 @@ function DashboardContent() {
     void loadStudentDetails(selectedStudentId);
   }, [isStaff, loadStudentDetails, selectedStudentId]);
 
+  useEffect(() => {
+    setSelectedStudentId("");
+  }, [selectedAcademicYearId, selectedClassSectionId]);
+
   const studentOptions = useMemo(
     () =>
       users
         .filter((user) => user.role === "student")
+        .filter((student) => {
+          if (!selectedAcademicYearId) return true;
+          const enrollment = enrollments.find(
+            (item) =>
+              item.userId === student.id &&
+              item.academicYearId === selectedAcademicYearId,
+          );
+          if (!enrollment) return false;
+          return (
+            !selectedClassSectionId ||
+            enrollment.classSectionId === selectedClassSectionId
+          );
+        })
         .sort(
           (first, second) =>
             first.grade - second.grade ||
             first.className.localeCompare(second.className, "vi") ||
             first.fullName.localeCompare(second.fullName, "vi"),
         )
-        .map((student) => ({
-          value: student.id,
-          label: `${student.fullName} · Khối ${student.grade} · Lớp ${student.className}`,
-        })),
-    [users],
+        .map((student) => {
+          const enrollment = enrollments.find(
+            (item) =>
+              item.userId === student.id &&
+              item.academicYearId === selectedAcademicYearId,
+          );
+          const section = classSections.find(
+            (item) => item.id === enrollment?.classSectionId,
+          );
+          return {
+            value: student.id,
+            label: `${student.fullName} · Khối ${section?.grade ?? student.grade} · Lớp ${section?.className ?? student.className}`,
+          };
+        }),
+    [
+      classSections,
+      enrollments,
+      selectedAcademicYearId,
+      selectedClassSectionId,
+      users,
+    ],
   );
 
   const selectedStudent = studentDetails?.student;
@@ -302,13 +344,21 @@ function DashboardContent() {
         fullName: selectedStudent.fullName,
         avatarIcon: selectedStudent.avatarIcon,
         className: selectedStudent.className,
+        grade: selectedStudent.grade,
         role: "student" as const,
         totalStars: selectedStudent.totalStars,
       }
     : undefined;
 
   return (
-    <StudentShell displayUser={displayUser}>
+    <StudentShell
+      displayUser={displayUser}
+      academicYearCode={
+        academicYears.find(
+          (year) => year.id === selectedAcademicYearId,
+        )?.code
+      }
+    >
       {isStaff ? (
         <Sheet className="mb-4 px-4 py-4">
           <div className="grid gap-3 md:grid-cols-[minmax(0,420px)_1fr] md:items-end">
@@ -418,21 +468,28 @@ function DashboardContent() {
 
       <div className="flex flex-wrap items-center gap-2.5 rounded-[20px] bg-sheet px-3.5 py-3 md:gap-5 md:px-5 md:py-3.5">
         <span className="text-[12.5px] font-extrabold text-ink/55">
-          Khối đang mở
+          Các khối lớp
         </span>
-        {gradeOpen ? (
-          <span className="flex h-[52px] w-[86px] flex-col items-center justify-center rounded-control border-[1.5px] border-[#2563eb] bg-toan text-[15px] font-extrabold text-ink shadow-[0_4px_0_#2563eb]">
-            Lớp {currentGrade}
-            <span className="text-[10px] text-ink/75">Đang học</span>
-          </span>
-        ) : (
-          <span className="text-[13px] font-bold text-ink/60">
-            Lớp {currentGrade} đang tạm đóng
-          </span>
-        )}
-        <span className="text-[12.5px] font-semibold text-ink/50">
-          Các khối lớp khác sẽ sớm ra mắt.
-        </span>
+        <div className="flex flex-wrap gap-2">
+          {ALL_GRADES.map((grade) => {
+            const isCurrentGrade = grade === currentGrade;
+            return (
+              <span
+                key={grade}
+                className={`flex h-[52px] w-[86px] flex-col items-center justify-center rounded-control border-[1.5px] text-[15px] font-extrabold ${
+                  isCurrentGrade
+                    ? "border-[#2563eb] bg-toan text-ink shadow-[0_4px_0_#2563eb]"
+                    : "border-ink/10 bg-white text-ink/45"
+                }`}
+              >
+                Lớp {grade}
+                {isCurrentGrade ? (
+                  <span className="text-[10px] text-ink/75">Khối của bạn</span>
+                ) : null}
+              </span>
+            );
+          })}
+        </div>
       </div>
 
       {hasStaffComment(overallComments) || isStaffRole(currentUser?.role) ? (

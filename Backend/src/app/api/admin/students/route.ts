@@ -16,6 +16,7 @@ export async function POST(request: Request) {
       className?: unknown;
       grade?: unknown;
       avatarIcon?: unknown;
+      academicYearId?: unknown;
     };
     if (
       typeof body.fullName !== "string" ||
@@ -30,21 +31,25 @@ export async function POST(request: Request) {
       body.grade < 1 ||
       body.grade > 12 ||
       typeof body.avatarIcon !== "string" ||
-      !["🦁", "🐰", "🐼", "🦊", "🐯", "🐸"].includes(body.avatarIcon)
+      !["🦁", "🐰", "🐼", "🦊", "🐯", "🐸"].includes(body.avatarIcon) ||
+      typeof body.academicYearId !== "string" ||
+      !body.academicYearId.trim()
     ) {
       throw new ApiError("Thông tin học sinh chưa hợp lệ.", 400);
     }
 
-    const { error } = await getSupabase().from("users").insert({
-      username: body.username.trim().toLowerCase(),
-      password_hash: await hash("123456", 12),
-      full_name: body.fullName.trim(),
-      avatar_icon: body.avatarIcon,
-      grade: body.grade,
-      class_name: body.className.trim() || `${body.grade}A`,
-      role: "student",
-      must_change_password: true,
-    });
+    const { error } = await getSupabase().rpc(
+      "create_student_with_enrollment",
+      {
+        p_username: body.username.trim().toLowerCase(),
+        p_password_hash: await hash("123456", 12),
+        p_full_name: body.fullName.trim(),
+        p_avatar_icon: body.avatarIcon,
+        p_grade: body.grade,
+        p_class_name: body.className.trim() || `${body.grade}A`,
+        p_academic_year_id: body.academicYearId.trim(),
+      },
+    );
     if (error?.code === "23505") {
       throw new ApiError("Tên đăng nhập này đã được dùng.", 409);
     }

@@ -54,7 +54,7 @@ function nextKey() {
 
 interface BuilderQuestion {
   key: string;
-  type: Exclude<QuestionType, "matching">;
+  type: QuestionType;
   prompt: string;
   stage: string;
   imageUrl?: string;
@@ -69,6 +69,7 @@ interface BuilderQuestion {
   fillAnswer: string;
   wordBank?: string;
   keypad: KeypadType;
+  pairs?: { left: string; right: string; sentence?: string }[];
 }
 
 function emptyQuestion(): BuilderQuestion {
@@ -88,6 +89,10 @@ function emptyQuestion(): BuilderQuestion {
     fillAnswer: "",
     wordBank: "",
     keypad: "number",
+    pairs: [
+      { left: "", right: "" },
+      { left: "", right: "" },
+    ],
   };
 }
 
@@ -192,6 +197,18 @@ function toQuestion(q: BuilderQuestion): Question {
     return { ...base, type: "true_false", correct: q.correctBool };
   }
 
+  if (q.type === "matching") {
+    return {
+      ...base,
+      type: "matching",
+      pairs: (q.pairs ?? []).map((pair) => ({
+        left: pair.left.trim(),
+        right: pair.right.trim(),
+        sentence: pair.sentence?.trim() || undefined,
+      })),
+    };
+  }
+
   const wordBank = q.wordBank
     ?.split(",")
     .map((word) => word.trim())
@@ -212,6 +229,15 @@ function isReady(q: BuilderQuestion): boolean {
     return filled.length >= 2 && filled.some((o) => o.id === q.correctOptionId);
   }
   if (q.type === "fill_blank") return q.fillAnswer.trim().length > 0;
+  if (q.type === "matching") {
+    const pairs = q.pairs ?? [];
+    return (
+      pairs.length >= 2 &&
+      pairs.every((pair) => pair.left.trim() && pair.right.trim()) &&
+      new Set(pairs.map((pair) => pair.left.trim())).size === pairs.length &&
+      new Set(pairs.map((pair) => pair.right.trim())).size === pairs.length
+    );
+  }
   return true;
 }
 
@@ -506,6 +532,21 @@ function BuilderContent() {
           list.push(`Câu ${i + 1}: đáp án đúng cần có trong ngân hàng từ.`);
         }
       }
+      if (q.type === "matching") {
+        const pairs = q.pairs ?? [];
+        if (pairs.length < 2) {
+          list.push(`Câu ${i + 1}: cần ít nhất 2 cặp nối.`);
+        } else if (
+          pairs.some((pair) => !pair.left.trim() || !pair.right.trim())
+        ) {
+          list.push(`Câu ${i + 1}: cần nhập đầy đủ vế trái và vế phải.`);
+        } else if (
+          new Set(pairs.map((pair) => pair.left.trim())).size !== pairs.length ||
+          new Set(pairs.map((pair) => pair.right.trim())).size !== pairs.length
+        ) {
+          list.push(`Câu ${i + 1}: các vế không được trùng nhau.`);
+        }
+      }
     });
 
     return list;
@@ -722,6 +763,7 @@ function BuilderContent() {
                       { value: "multiple_choice" as const, label: "Trắc nghiệm" },
                       { value: "true_false" as const, label: "Đúng / Sai" },
                       { value: "fill_blank" as const, label: "Điền trống" },
+                      { value: "matching" as const, label: "Nối câu" },
                     ].map((option) => (
                       <button
                         key={option.value}
@@ -981,6 +1023,84 @@ function BuilderContent() {
                     </div>
                   ) : null}
 
+                  {q.type === "matching" ? (
+                    <div>
+                      <p className="mb-2 text-[14px] font-extrabold">
+                        Các cặp nối
+                      </p>
+                      <div className="space-y-2">
+                        {(q.pairs ?? []).map((pair, pairIndex) => (
+                          <div
+                            key={`${q.key}_pair_${pairIndex}`}
+                            className="grid grid-cols-1 gap-2 rounded-xl border border-ink/8 bg-sheet p-2.5 sm:grid-cols-[1fr_1fr_auto]"
+                          >
+                            <TextInput
+                              label="Vế trái"
+                              value={pair.left}
+                              onChange={(e) =>
+                                patch(q.key, {
+                                  pairs: (q.pairs ?? []).map((item, index) =>
+                                    index === pairIndex
+                                      ? { ...item, left: e.target.value }
+                                      : item,
+                                  ),
+                                })
+                              }
+                              placeholder="Ví dụ: Cà nhà về quê"
+                              className="text-[14px]"
+                            />
+                            <TextInput
+                              label="Vế phải"
+                              value={pair.right}
+                              onChange={(e) =>
+                                patch(q.key, {
+                                  pairs: (q.pairs ?? []).map((item, index) =>
+                                    index === pairIndex
+                                      ? { ...item, right: e.target.value }
+                                      : item,
+                                  ),
+                                })
+                              }
+                              placeholder="Ví dụ: thăm ông bà"
+                              className="text-[14px]"
+                            />
+                            {(q.pairs?.length ?? 0) > 2 ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  patch(q.key, {
+                                    pairs: (q.pairs ?? []).filter(
+                                      (_, index) => index !== pairIndex,
+                                    ),
+                                  })
+                                }
+                                aria-label={`Xoá cặp nối ${pairIndex + 1}`}
+                                className="mt-6 grid size-9 place-items-center rounded-lg text-ink/35 transition-colors hover:bg-[#fdeeef] hover:text-err"
+                              >
+                                <X size={15} strokeWidth={2.5} />
+                              </button>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          patch(q.key, {
+                            pairs: [
+                              ...(q.pairs ?? []),
+                              { left: "", right: "" },
+                            ],
+                          })
+                        }
+                        className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-extrabold text-ink/60 transition-colors hover:bg-ink/5 hover:text-ink"
+                      >
+                        <Plus size={15} strokeWidth={3} />
+                        Thêm cặp nối
+                      </button>
+                    </div>
+                  ) : null}
+
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <TextInput
                       label="Gợi ý (không bắt buộc)"
@@ -1045,6 +1165,7 @@ function BuilderContent() {
               index={selectedIndex}
               total={questions.length}
               subject={subject}
+              grade={Number(grade)}
             />
           </div>
 

@@ -14,17 +14,19 @@ export function QuestionPreview({
   index,
   total,
   subject,
+  grade,
 }: {
   question: Question | null;
   index: number;
   total: number;
   subject: SubjectMeta;
+  grade: number;
 }) {
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
   const isEnglish = subject.id === "tieng-anh";
   const copy = isEnglish
     ? {
-        grade: "Grade 1",
+        grade: `Grade ${grade}`,
         question: "Question",
         emptyPrompt: "Your question will appear here",
         true: "True",
@@ -38,7 +40,7 @@ export function QuestionPreview({
         explanation: "Explanation",
       }
     : {
-        grade: "Lớp 1",
+        grade: `Lớp ${grade}`,
         question: "Câu",
         emptyPrompt: "Câu hỏi của bé sẽ hiện ở đây",
         true: "Đúng",

@@ -8,6 +8,39 @@
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- ============================================================================
+-- ACADEMIC YEAR AND CLASS STRUCTURE
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.academic_years (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  code TEXT NOT NULL UNIQUE,
+  start_date DATE NOT NULL,
+  end_date DATE NOT NULL,
+  is_current BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT academic_year_dates_chk CHECK (end_date > start_date)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_academic_years_single_current
+  ON public.academic_years (is_current)
+  WHERE is_current;
+
+CREATE TABLE IF NOT EXISTS public.class_sections (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  academic_year_id UUID NOT NULL
+    REFERENCES public.academic_years(id) ON DELETE CASCADE,
+  grade SMALLINT NOT NULL CHECK (grade BETWEEN 1 AND 12),
+  class_name TEXT NOT NULL CHECK (char_length(btrim(class_name)) BETWEEN 1 AND 30),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT class_sections_academic_grade_name_uq
+    UNIQUE (academic_year_id, grade, class_name)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_class_sections_id_academic_grade
+  ON public.class_sections (id, academic_year_id, grade);
+
+-- ============================================================================
 -- TABLE 1: users (Học sinh & Admin/Giáo viên quản lý)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.users (
@@ -37,11 +70,27 @@ ALTER TABLE public.users
 CREATE INDEX IF NOT EXISTS idx_users_grade_class ON public.users (grade, class_name);
 CREATE INDEX IF NOT EXISTS idx_users_role_active ON public.users (role, is_active);
 
+CREATE TABLE IF NOT EXISTS public.student_enrollments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  academic_year_id UUID NOT NULL
+    REFERENCES public.academic_years(id) ON DELETE CASCADE,
+  class_section_id UUID NOT NULL,
+  grade SMALLINT NOT NULL CHECK (grade BETWEEN 1 AND 12),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT student_enrollments_user_year_uq UNIQUE (user_id, academic_year_id),
+  CONSTRAINT enrollment_section_matches_year_grade_fk
+    FOREIGN KEY (class_section_id, academic_year_id, grade)
+    REFERENCES public.class_sections(id, academic_year_id, grade)
+);
+
 -- ============================================================================
 -- TABLE 2: quizzes (Bộ đề / Chuyên đề luyện tập theo khối & môn)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.quizzes (
   id TEXT PRIMARY KEY, -- Ví dụ: 'g1_toan_hk1_01'
+  bank_id TEXT NOT NULL,
+  version SMALLINT NOT NULL DEFAULT 1 CHECK (version >= 1),
   grade SMALLINT NOT NULL CHECK (grade BETWEEN 1 AND 12),
   subject TEXT NOT NULL, -- 'toan' | 'tieng-viet' | 'tieng-anh' | 'ai-digital' | ...
   topic TEXT NOT NULL, -- Ví dụ: 'Phép cộng trong phạm vi 10'
@@ -60,6 +109,46 @@ CREATE TABLE IF NOT EXISTS public.quizzes (
 
 CREATE INDEX IF NOT EXISTS idx_quizzes_grade_subject_pub
   ON public.quizzes (grade, subject, is_published, sort_order);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_quizzes_bank_version
+  ON public.quizzes (bank_id, version);
+
+CREATE TABLE IF NOT EXISTS public.quiz_assignments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  academic_year_id UUID NOT NULL
+    REFERENCES public.academic_years(id) ON DELETE CASCADE,
+  quiz_id TEXT NOT NULL REFERENCES public.quizzes(id) ON DELETE RESTRICT,
+  grade SMALLINT NOT NULL CHECK (grade BETWEEN 1 AND 12),
+  class_section_id UUID,
+  is_published BOOLEAN NOT NULL DEFAULT TRUE,
+  available_from TIMESTAMPTZ,
+  available_until TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT assignment_section_matches_year_grade_fk
+    FOREIGN KEY (class_section_id, academic_year_id, grade)
+    REFERENCES public.class_sections(id, academic_year_id, grade),
+  CONSTRAINT assignment_period_chk CHECK (
+    available_from IS NULL
+    OR available_until IS NULL
+    OR available_until > available_from
+  )
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_quiz_assignments_unique
+  ON public.quiz_assignments (
+    academic_year_id,
+    quiz_id,
+    grade,
+    class_section_id
+  ) NULLS NOT DISTINCT;
+
+CREATE INDEX IF NOT EXISTS idx_quiz_assignments_lookup
+  ON public.quiz_assignments (
+    academic_year_id,
+    grade,
+    is_published,
+    class_section_id
+  );
 
 -- ============================================================================
 -- TABLE 3: quiz_attempts (Lịch sử từng lần làm bài của học sinh)
@@ -77,6 +166,10 @@ CREATE TABLE IF NOT EXISTS public.quiz_attempts (
   duration_seconds INTEGER CHECK (duration_seconds IS NULL OR duration_seconds >= 0),
   wrong_question_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
   answers_snapshot JSONB, -- Tùy chọn: lưu đáp án bé chọn nếu cần xem lại chi tiết
+  academic_year_id UUID REFERENCES public.academic_years(id) ON DELETE RESTRICT,
+  class_section_id UUID REFERENCES public.class_sections(id) ON DELETE RESTRICT,
+  enrollment_id UUID
+    REFERENCES public.student_enrollments(id) ON DELETE RESTRICT,
   completed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
   CONSTRAINT score_lte_total_chk CHECK (score <= total_questions),
@@ -89,13 +182,15 @@ CREATE INDEX IF NOT EXISTS idx_attempts_user_subject
   ON public.quiz_attempts (user_id, grade, subject);
 CREATE INDEX IF NOT EXISTS idx_attempts_quiz_id
   ON public.quiz_attempts (quiz_id);
+CREATE INDEX IF NOT EXISTS idx_attempts_academic_year
+  ON public.quiz_attempts (academic_year_id, user_id, completed_at DESC);
 
 -- ============================================================================
 -- TABLE 4: quiz_tracking_sessions (Phiên làm bài đang diễn ra)
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.quiz_tracking_sessions (
   user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
-  quiz_id TEXT NOT NOT NULL REFERENCES public.quizzes(id) ON DELETE CASCADE,
+  quiz_id TEXT NOT NULL REFERENCES public.quizzes(id) ON DELETE CASCADE,
   status TEXT NOT NULL DEFAULT 'in_progress'
     CHECK (status IN ('in_progress', 'completed')),
   started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -112,7 +207,7 @@ CREATE INDEX IF NOT EXISTS idx_quiz_tracking_sessions_quiz
 -- ============================================================================
 CREATE TABLE IF NOT EXISTS public.quiz_reminders (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  student_id UUID NOT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  student_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
   quiz_id TEXT NOT NULL REFERENCES public.quizzes(id) ON DELETE CASCADE,
   author_id UUID REFERENCES public.users(id) ON DELETE SET NULL,
   message TEXT NOT NULL CHECK (char_length(btrim(message)) BETWEEN 1 AND 500),
@@ -194,8 +289,17 @@ VALUES
     'quiz_player_config',
     '{"show_timer": false, "allow_hint": true, "enable_tts": true, "min_password_length": 4}'::jsonb,
     'Cấu hình chế độ làm bài và độ dài mật khẩu tối thiểu'
+  ),
+  (
+    'current_academic_year',
+    '"2026-2027"'::jsonb,
+    'Niên khóa đang hoạt động'
   )
 ON CONFLICT (key) DO NOTHING;
+
+INSERT INTO public.academic_years (code, start_date, end_date, is_current)
+VALUES ('2026-2027', '2026-09-01', '2027-06-30', TRUE)
+ON CONFLICT (code) DO UPDATE SET is_current = TRUE;
 
 -- ============================================================================
 -- TRIGGER FUNCTION: Tự động cập nhật cột updated_at
@@ -234,6 +338,24 @@ BEFORE UPDATE ON public.app_settings
 FOR EACH ROW
 EXECUTE FUNCTION public.set_updated_at();
 
+DROP TRIGGER IF EXISTS trg_academic_years_updated_at ON public.academic_years;
+CREATE TRIGGER trg_academic_years_updated_at
+BEFORE UPDATE ON public.academic_years
+FOR EACH ROW
+EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_class_sections_updated_at ON public.class_sections;
+CREATE TRIGGER trg_class_sections_updated_at
+BEFORE UPDATE ON public.class_sections
+FOR EACH ROW
+EXECUTE FUNCTION public.set_updated_at();
+
+DROP TRIGGER IF EXISTS trg_quiz_assignments_updated_at ON public.quiz_assignments;
+CREATE TRIGGER trg_quiz_assignments_updated_at
+BEFORE UPDATE ON public.quiz_assignments
+FOR EACH ROW
+EXECUTE FUNCTION public.set_updated_at();
+
 -- Lưu kết quả, sao và tiến độ trong cùng một transaction.
 CREATE OR REPLACE FUNCTION public.record_quiz_attempt(
   p_user_id UUID,
@@ -246,7 +368,10 @@ CREATE OR REPLACE FUNCTION public.record_quiz_attempt(
   p_stars_earned SMALLINT,
   p_duration_seconds INTEGER,
   p_wrong_question_ids JSONB,
-  p_answers_snapshot JSONB
+  p_answers_snapshot JSONB,
+  p_academic_year_id UUID,
+  p_class_section_id UUID,
+  p_enrollment_id UUID
 )
 RETURNS SETOF public.quiz_attempts
 LANGUAGE plpgsql
@@ -266,23 +391,70 @@ BEGIN
     OR p_duration_seconds < 0
     OR jsonb_typeof(p_wrong_question_ids) <> 'array'
     OR (p_answers_snapshot IS NOT NULL AND jsonb_typeof(p_answers_snapshot) <> 'object')
+    OR (
+      (p_academic_year_id IS NULL OR p_class_section_id IS NULL OR p_enrollment_id IS NULL)
+      AND NOT (
+        p_academic_year_id IS NULL
+        AND p_class_section_id IS NULL
+        AND p_enrollment_id IS NULL
+      )
+    )
   THEN
     RAISE EXCEPTION 'Invalid quiz attempt data';
   END IF;
 
-  IF NOT EXISTS (
-    SELECT 1
-    FROM public.users u
-    JOIN public.quizzes q ON q.id = p_quiz_id
-    WHERE u.id = p_user_id
-      AND u.role = 'student'
-      AND u.is_active
-      AND u.grade = p_grade
-      AND q.grade = p_grade
-      AND q.subject = p_subject
-      AND q.is_published
-  ) THEN
-    RAISE EXCEPTION 'User or published quiz is not valid';
+  IF p_academic_year_id IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1
+      FROM public.student_enrollments enrollment
+      JOIN public.class_sections section
+        ON section.id = enrollment.class_section_id
+      JOIN public.quizzes quiz ON quiz.id = p_quiz_id
+      WHERE enrollment.id = p_enrollment_id
+        AND enrollment.user_id = p_user_id
+        AND enrollment.academic_year_id = p_academic_year_id
+        AND enrollment.class_section_id = p_class_section_id
+        AND enrollment.grade = p_grade
+        AND section.academic_year_id = p_academic_year_id
+        AND section.grade = p_grade
+        AND quiz.grade = p_grade
+        AND quiz.subject = p_subject
+        AND quiz.is_published
+    ) THEN
+      RAISE EXCEPTION 'Enrollment or published quiz is not valid';
+    END IF;
+
+    IF NOT EXISTS (
+      SELECT 1
+      FROM public.quiz_assignments assignment
+      WHERE assignment.academic_year_id = p_academic_year_id
+        AND assignment.quiz_id = p_quiz_id
+        AND assignment.grade = p_grade
+        AND assignment.is_published
+        AND (
+          assignment.class_section_id IS NULL
+          OR assignment.class_section_id = p_class_section_id
+        )
+        AND (assignment.available_from IS NULL OR assignment.available_from <= NOW())
+        AND (assignment.available_until IS NULL OR assignment.available_until >= NOW())
+    ) THEN
+      RAISE EXCEPTION 'Quiz is not assigned to this academic year';
+    END IF;
+  ELSE
+    IF NOT EXISTS (
+      SELECT 1
+      FROM public.users u
+      JOIN public.quizzes q ON q.id = p_quiz_id
+      WHERE u.id = p_user_id
+        AND u.role = 'student'
+        AND u.is_active
+        AND u.grade = p_grade
+        AND q.grade = p_grade
+        AND q.subject = p_subject
+        AND q.is_published
+    ) THEN
+      RAISE EXCEPTION 'User or published quiz is not valid';
+    END IF;
   END IF;
 
   PERFORM 1
@@ -299,12 +471,12 @@ BEGIN
   INSERT INTO public.quiz_attempts (
     user_id, quiz_id, grade, subject, score, total_questions,
     accuracy_pct, stars_earned, duration_seconds, wrong_question_ids,
-    answers_snapshot
+    answers_snapshot, academic_year_id, class_section_id, enrollment_id
   )
   VALUES (
     p_user_id, p_quiz_id, p_grade, p_subject, p_score, p_total_questions,
     p_accuracy_pct, p_stars_earned, p_duration_seconds, p_wrong_question_ids,
-    p_answers_snapshot
+    p_answers_snapshot, p_academic_year_id, p_class_section_id, p_enrollment_id
   )
   RETURNING * INTO v_attempt;
 
@@ -363,11 +535,95 @@ $$;
 
 REVOKE ALL ON FUNCTION public.record_quiz_attempt(
   UUID, TEXT, SMALLINT, TEXT, INTEGER, INTEGER, NUMERIC, SMALLINT,
-  INTEGER, JSONB, JSONB
+  INTEGER, JSONB, JSONB, UUID, UUID, UUID
 ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.record_quiz_attempt(
   UUID, TEXT, SMALLINT, TEXT, INTEGER, INTEGER, NUMERIC, SMALLINT,
-  INTEGER, JSONB, JSONB
+  INTEGER, JSONB, JSONB, UUID, UUID, UUID
+) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.create_student_with_enrollment(
+  p_username TEXT,
+  p_password_hash TEXT,
+  p_full_name TEXT,
+  p_avatar_icon TEXT,
+  p_grade SMALLINT,
+  p_class_name TEXT,
+  p_academic_year_id UUID
+)
+RETURNS UUID
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_user_id UUID;
+  v_section_id UUID;
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.academic_years
+    WHERE id = p_academic_year_id
+  ) THEN
+    RAISE EXCEPTION 'Academic year not found';
+  END IF;
+
+  INSERT INTO public.class_sections (
+    academic_year_id,
+    grade,
+    class_name
+  )
+  VALUES (
+    p_academic_year_id,
+    p_grade,
+    p_class_name
+  )
+  ON CONFLICT (academic_year_id, grade, class_name)
+  DO UPDATE SET class_name = EXCLUDED.class_name
+  RETURNING id INTO v_section_id;
+
+  INSERT INTO public.users (
+    username,
+    password_hash,
+    full_name,
+    avatar_icon,
+    grade,
+    class_name,
+    role,
+    must_change_password
+  )
+  VALUES (
+    p_username,
+    p_password_hash,
+    p_full_name,
+    p_avatar_icon,
+    p_grade,
+    p_class_name,
+    'student',
+    TRUE
+  )
+  RETURNING id INTO v_user_id;
+
+  INSERT INTO public.student_enrollments (
+    user_id,
+    academic_year_id,
+    class_section_id,
+    grade
+  )
+  VALUES (
+    v_user_id,
+    p_academic_year_id,
+    v_section_id,
+    p_grade
+  );
+
+  RETURN v_user_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.create_student_with_enrollment(
+  TEXT, TEXT, TEXT, TEXT, SMALLINT, TEXT, UUID
+) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.create_student_with_enrollment(
+  TEXT, TEXT, TEXT, TEXT, SMALLINT, TEXT, UUID
 ) TO service_role;
 
 -- ============================================================================
@@ -383,6 +639,10 @@ ALTER TABLE public.quiz_reminders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_subject_progress ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.student_comment_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.academic_years ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.class_sections ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.student_enrollments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.quiz_assignments ENABLE ROW LEVEL SECURITY;
 
 -- The API uses the Supabase secret key (service_role). RLS bypass does not
 -- replace PostgreSQL object privileges, so grant the server role table access.

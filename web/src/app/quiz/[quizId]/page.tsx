@@ -492,9 +492,57 @@ function QuizContent() {
   const skipNextIndexResetRef = useRef(false);
   const matchingWrongTimeoutRef = useRef<number | null>(null);
   const speechRequestRef = useRef(0);
+  const matchingContainerRef = useRef<HTMLDivElement | null>(null);
+  const matchingLeftRefs = useRef(new Map<string, HTMLButtonElement>());
+  const matchingRightRefs = useRef(new Map<string, HTMLButtonElement>());
+  const [matchingLines, setMatchingLines] = useState<
+    { left: string; right: string; x1: number; y1: number; x2: number; y2: number }[]
+  >([]);
 
   const question: Question | undefined = questions[index];
   const questionKey = questionKeys[index] ?? question?.id;
+  const matchingSelection =
+    question?.type === "matching" ? parseMatchingAnswer(draft) : {};
+  useEffect(() => {
+    if (question?.type !== "matching" || !matchingContainerRef.current) {
+      setMatchingLines([]);
+      return;
+    }
+
+    const updateLines = () => {
+      const container = matchingContainerRef.current;
+      if (!container) return;
+      const containerRect = container.getBoundingClientRect();
+      const selection = parseMatchingAnswer(draft);
+      const lines = Object.entries(selection)
+        .map(([left, right]) => {
+          const leftRect = matchingLeftRefs.current
+            .get(left)
+            ?.getBoundingClientRect();
+          const rightRect = matchingRightRefs.current
+            .get(right)
+            ?.getBoundingClientRect();
+          if (!leftRect || !rightRect) return null;
+          return {
+            left,
+            right,
+            x1: leftRect.right - containerRect.left,
+            y1: leftRect.top + leftRect.height / 2 - containerRect.top,
+            x2: rightRect.left - containerRect.left,
+            y2: rightRect.top + rightRect.height / 2 - containerRect.top,
+          };
+        })
+        .filter((line): line is NonNullable<typeof line> => Boolean(line));
+      setMatchingLines(lines);
+    };
+
+    const frame = window.requestAnimationFrame(updateLines);
+    window.addEventListener("resize", updateLines);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", updateLines);
+    };
+  }, [draft, question]);
   const displayedOptions = question
     ? orderedOptions(question, questionKey ? optionOrders[questionKey] : undefined)
     : [];
@@ -920,8 +968,6 @@ function QuizContent() {
 
   const progress = Math.round(((index + 1) / questions.length) * 100);
   const isLast = index === questions.length - 1;
-  const matchingSelection =
-    question.type === "matching" ? parseMatchingAnswer(draft) : {};
   const matchingComplete =
     question.type !== "matching" ||
     question.pairs.every((pair) => matchingSelection[pair.left] !== undefined);
@@ -1290,7 +1336,29 @@ function QuizContent() {
               <p className="mb-2 text-center text-[12px] font-extrabold text-ink/60">
                 {copy.matchInstruction}
               </p>
-              <div className="grid grid-cols-2 gap-2 md:gap-4">
+              <div
+                ref={matchingContainerRef}
+                className="relative grid grid-cols-2 gap-2 md:gap-4"
+              >
+                <svg
+                  className="pointer-events-none absolute inset-0 z-0 size-full"
+                  viewBox={`0 0 ${matchingContainerRef.current?.clientWidth ?? 0} ${matchingContainerRef.current?.clientHeight ?? 0}`}
+                  preserveAspectRatio="none"
+                  aria-hidden
+                >
+                  {matchingLines.map((line) => (
+                    <line
+                      key={`${line.left}:${line.right}`}
+                      x1={line.x1}
+                      y1={line.y1}
+                      x2={line.x2}
+                      y2={line.y2}
+                      stroke="var(--color-ok)"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                    />
+                  ))}
+                </svg>
                 <div className="space-y-1.5">
                   <p className="px-1 text-[12px] font-extrabold text-ink/50">
                     {copy.item}
@@ -1301,6 +1369,10 @@ function QuizContent() {
                     return (
                       <button
                         key={pair.left}
+                        ref={(node) => {
+                          if (node) matchingLeftRefs.current.set(pair.left, node);
+                          else matchingLeftRefs.current.delete(pair.left);
+                        }}
                         type="button"
                         aria-pressed={selectedMatchingLeft === pair.left}
                         disabled={phase !== "answering" || matched}
@@ -1312,7 +1384,7 @@ function QuizContent() {
                           setMatchingWrong(null);
                           setSelectedMatchingLeft(pair.left);
                         }}
-                        className={`flex min-h-[clamp(2.5rem,7dvh,3.5rem)] w-full items-center justify-between gap-2 rounded-xl border-2 bg-white px-2 text-left text-[13px] font-extrabold transition-colors md:px-3 md:text-[16px] ${
+                        className={`relative z-10 flex min-h-[clamp(2.5rem,7dvh,3.5rem)] w-full items-center justify-between gap-2 rounded-xl border-2 bg-white px-2 text-left text-[13px] font-extrabold transition-colors md:px-3 md:text-[16px] ${
                           matched
                             ? "border-ok bg-ok-soft text-ink"
                             : isWrong
@@ -1358,6 +1430,10 @@ function QuizContent() {
                     return (
                       <button
                         key={right}
+                        ref={(node) => {
+                          if (node) matchingRightRefs.current.set(right, node);
+                          else matchingRightRefs.current.delete(right);
+                        }}
                         type="button"
                         aria-pressed={isMatched}
                         disabled={
@@ -1412,7 +1488,7 @@ function QuizContent() {
                             setPhase("correct");
                           }
                         }}
-                        className={`flex min-h-[clamp(2.5rem,7dvh,3.5rem)] w-full items-center justify-between gap-2 rounded-xl border-2 bg-white px-2 text-left text-[13px] font-extrabold transition-colors disabled:cursor-not-allowed disabled:opacity-100 md:px-3 md:text-[16px] ${
+                        className={`relative z-10 flex min-h-[clamp(2.5rem,7dvh,3.5rem)] w-full items-center justify-between gap-2 rounded-xl border-2 bg-white px-2 text-left text-[13px] font-extrabold transition-colors disabled:cursor-not-allowed disabled:opacity-100 md:px-3 md:text-[16px] ${
                           isMatched
                             ? "border-ok bg-ok-soft text-ink"
                             : isWrong

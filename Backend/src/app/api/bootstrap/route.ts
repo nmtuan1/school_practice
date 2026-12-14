@@ -1,4 +1,9 @@
 import { currentUser, errorResponse, toUser } from "@/lib/server/auth";
+import {
+  assignedQuizIds,
+  loadAcademicYearData,
+  resolveStudentAcademicContext,
+} from "@/lib/server/academic-years";
 import { settingsFromRows, toAttempt, toQuiz } from "@/lib/server/models";
 import { getSupabase } from "@/lib/server/supabase";
 import {
@@ -68,11 +73,31 @@ export async function GET() {
     const user = await currentUser();
     const isStaff = isStaffRole(user.role);
     const db = getSupabase();
+    const studentContext = isStaff
+      ? null
+      : await resolveStudentAcademicContext(db, user.id);
+    const academicData = await loadAcademicYearData(db, user.id, isStaff);
+    const currentUserForResponse = studentContext
+      ? {
+          ...user,
+          grade: studentContext.classSection.grade,
+          className: studentContext.classSection.className,
+        }
+      : user;
+    const assignedIds = studentContext
+      ? await assignedQuizIds(db, studentContext)
+      : null;
+
     let quizQuery = db.from("quizzes").select("*").order("sort_order");
     if (!isStaff) {
-      quizQuery = quizQuery
-        .eq("grade", user.grade)
-        .eq("is_published", true);
+      quizQuery = quizQuery.eq("is_published", true);
+      if (assignedIds?.length) {
+        quizQuery = quizQuery.in("id", assignedIds);
+      } else if (assignedIds) {
+        quizQuery = quizQuery.eq("id", "__no_assigned_quiz__");
+      } else {
+        quizQuery = quizQuery.eq("grade", currentUserForResponse.grade);
+      }
     }
 
     const [
@@ -81,6 +106,7 @@ export async function GET() {
       attemptResult,
       teacherComments,
       quizReminders,
+      historyQuizResult,
     ] = await Promise.all([
       quizQuery,
       db.from("app_settings").select("key, value"),
@@ -97,14 +123,18 @@ export async function GET() {
       !isStaff
         ? loadStudentQuizReminders(db, user.id)
         : Promise.resolve([] as QuizReminder[]),
+      db.from("quizzes").select("*").order("sort_order"),
     ]);
 
     if (quizResult.error) throw new Error(quizResult.error.message);
     if (settingsResult.error) throw new Error(settingsResult.error.message);
     if (attemptResult.error) throw new Error(attemptResult.error.message);
+    if (historyQuizResult.error) {
+      throw new Error(historyQuizResult.error.message);
+    }
     const settings = settingsFromRows(settingsResult.data ?? []);
 
-    let users = [user];
+    let users = [currentUserForResponse];
     if (isStaff) {
       const { data: userRows, error: userError } = await db
         .from("users")
@@ -117,19 +147,25 @@ export async function GET() {
     }
 
     return Response.json({
-      currentUser: user,
+      currentUser: currentUserForResponse,
+      currentAcademicYearId: academicData.currentAcademicYearId,
+      currentClassSectionId: academicData.currentClassSectionId,
+      academicYears: academicData.academicYears,
+      classSections: academicData.classSections,
+      enrollments: academicData.enrollments,
       users,
       quizzes: (quizResult.data ?? [])
         .filter(
           (row) =>
             isStaff ||
-            (settings.enabledGrades.includes(user.grade) &&
-              settings.gradeSubjects[user.grade]?.[
+            (settings.enabledGrades.includes(currentUserForResponse.grade) &&
+              settings.gradeSubjects[currentUserForResponse.grade]?.[
                 row.subject as keyof typeof settings.grade1Subjects
               ]),
         )
         .map((row) => toQuiz(row)),
       attempts: (attemptResult.data ?? []).map((row) => toAttempt(row)),
+      historyQuizzes: (historyQuizResult.data ?? []).map((row) => toQuiz(row)),
       settings,
       teacherComments,
       quizReminders,
