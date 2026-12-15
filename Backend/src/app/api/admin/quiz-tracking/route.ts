@@ -119,15 +119,11 @@ export async function GET(request: Request) {
       string,
       (typeof attemptsResult.data)[number]
     >();
-    const attemptIdsByStudent = new Map<string, string[]>();
     for (const attempt of attemptsResult.data ?? []) {
       const studentId = String(attempt.user_id);
       if (!latestAttempts.has(studentId)) {
         latestAttempts.set(studentId, attempt);
       }
-      const attemptIds = attemptIdsByStudent.get(studentId) ?? [];
-      attemptIds.push(String(attempt.id));
-      attemptIdsByStudent.set(studentId, attemptIds);
     }
     const sessions = new Map(
       (sessionsResult.data ?? []).map((session) => [
@@ -197,15 +193,12 @@ export async function GET(request: Request) {
           sessions.get(studentId),
           now,
         );
-        const studentMessages =
-          messagesByStudent.get(studentId) ?? [];
-        const attemptMessages = (attemptIdsByStudent.get(studentId) ?? [])
-          .flatMap((attemptId) => messagesByAttempt.get(attemptId) ?? []);
-        const messages = [...studentMessages, ...attemptMessages].sort(
-          (first, second) =>
-            first.createdAt.localeCompare(second.createdAt) ||
-            first.id.localeCompare(second.id),
-        );
+        const messages =
+          trackingStudent.status === "completed"
+            ? (trackingStudent.attemptId
+                ? (messagesByAttempt.get(trackingStudent.attemptId) ?? [])
+                : [])
+            : (messagesByStudent.get(studentId) ?? []);
         return {
           id: String(student.id),
           fullName: String(student.full_name),

@@ -32,12 +32,21 @@ import { buildWeakReviewQuestions } from "@/lib/weak-review";
 function SubjectContent() {
   const params = useParams<{ subject: string }>();
   const subject = getSubject(params.subject);
-  const { currentUser, quizzes, attempts, settings, teacherComments } = useApp();
+  const {
+    currentUser,
+    quizzes,
+    attempts,
+    settings,
+    teacherComments,
+    staffSelectedGrade,
+  } = useApp();
   const { showToast } = useToast();
   const [exportingQuizId, setExportingQuizId] = useState<string | null>(null);
 
   const isStaff = isStaffRole(currentUser?.role);
-  const currentGrade = currentUser?.grade ?? 1;
+  const currentGrade = isStaff
+    ? staffSelectedGrade
+    : currentUser?.grade ?? 1;
 
   const subjectQuizzes = useMemo(
     () => (subject ? quizzesFor(quizzes, subject.id, currentGrade) : []),
@@ -93,7 +102,7 @@ function SubjectContent() {
     ? buildWeakReviewQuestions(
         subjectQuizzes,
         subject.id,
-        currentUser.grade,
+        currentGrade,
         weakQuestionIdsByQuiz,
       )
     : [];

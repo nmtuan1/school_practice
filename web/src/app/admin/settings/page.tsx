@@ -24,6 +24,7 @@ import {
   StudentAnalyticsCharts,
   type StudentAnalyticsDatum,
 } from "@/components/admin/student-analytics-charts";
+import { AcademicYearRollover } from "@/components/admin/academic-year-rollover";
 import { useToast } from "@/lib/toast";
 import { useApp } from "@/lib/store";
 import type { AppSettings } from "@/lib/types";
@@ -323,7 +324,9 @@ export function AdminSettingsContent({
       )}
 
       {!studentsOnly ? (
-        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_1fr]">
+        <>
+          <AcademicYearRollover />
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_1fr]">
           <Slab className="px-5 py-5">
           <h2 className="text-[18px] font-black">Khối lớp đang mở</h2>
           <p className="mt-1 text-[13px] font-semibold text-ink/55">
@@ -503,7 +506,8 @@ export function AdminSettingsContent({
             </div>
               </Slab>
             </div>
-        </div>
+          </div>
+        </>
       ) : null}
 
       {studentsOnly ? (

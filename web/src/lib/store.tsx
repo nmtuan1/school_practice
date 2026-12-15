@@ -40,6 +40,7 @@ interface PersistedState {
   currentClassSectionId: string | null;
   selectedAcademicYearId: string | null;
   selectedClassSectionId: string | null;
+  staffSelectedGrade: number;
 }
 
 const initialState: PersistedState = {
@@ -58,6 +59,7 @@ const initialState: PersistedState = {
   currentClassSectionId: null,
   selectedAcademicYearId: null,
   selectedClassSectionId: null,
+  staffSelectedGrade: 1,
 };
 
 interface BootstrapResponse
@@ -68,6 +70,7 @@ interface BootstrapResponse
     | "currentClassSectionId"
     | "selectedAcademicYearId"
     | "selectedClassSectionId"
+    | "staffSelectedGrade"
     | "academicYears"
     | "classSections"
     | "enrollments"
@@ -167,6 +170,8 @@ interface AppContextValue extends PersistedState {
     academicYearId: string | null,
     classSectionId: string | null,
   ) => void;
+  selectStaffGrade: (grade: number) => void;
+  refresh: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -200,6 +205,8 @@ function applyBootstrap(data: BootstrapResponse): PersistedState {
     currentClassSectionId,
     selectedAcademicYearId: currentAcademicYearId,
     selectedClassSectionId: currentClassSectionId,
+    staffSelectedGrade:
+      data.currentUser.role === "student" ? 1 : data.currentUser.grade,
   };
 }
 
@@ -258,6 +265,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       selectedClassSectionId: classSectionId,
     }));
   }, []);
+
+  const selectStaffGrade = useCallback<AppContextValue["selectStaffGrade"]>(
+    (grade) => {
+      if (!Number.isInteger(grade) || grade < 1 || grade > 12) return;
+      setState((previous) => ({
+        ...previous,
+        staffSelectedGrade: grade,
+      }));
+    },
+    [],
+  );
 
   const login = useCallback<AppContextValue["login"]>(
     async (username, password, remember) => {
@@ -519,6 +537,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       replyToTeacherComment,
       dismissQuizReminder,
       selectAcademicContext,
+      selectStaffGrade,
+      refresh,
     }),
     [
       state,
@@ -539,6 +559,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       replyToTeacherComment,
       dismissQuizReminder,
       selectAcademicContext,
+      selectStaffGrade,
+      refresh,
     ],
   );
 

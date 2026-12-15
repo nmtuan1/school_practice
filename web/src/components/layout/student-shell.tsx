@@ -7,6 +7,7 @@ import { Avatar } from "@/components/ui/bits";
 import { useApp } from "@/lib/store";
 import { useToast } from "@/lib/toast";
 import { isStaffRole, type User as AppUser } from "@/lib/types";
+import { ALL_GRADES } from "@/lib/subjects";
 
 const NAV = [
   { href: "/dashboard", label: "Trang chủ", icon: Home },
@@ -33,6 +34,8 @@ export function StudentShell({
     logout,
     academicYears,
     currentAcademicYearId,
+    staffSelectedGrade,
+    selectStaffGrade,
   } = useApp();
   const { showToast } = useToast();
   const router = useRouter();
@@ -66,7 +69,9 @@ export function StudentShell({
             <p className="mt-1 flex items-center gap-1.5 text-[13px] font-bold text-ink/55">
               <span>
                 {contextYearCode ? `Niên khóa ${contextYearCode} · ` : ""}
-                Lớp {viewer?.className} · Khối {viewer?.grade ?? 1}
+                {isStaffRole(viewer?.role)
+                  ? `Khối ${staffSelectedGrade}`
+                  : `Lớp ${viewer?.className} · Khối ${viewer?.grade ?? 1}`}
               </span>
               <span className="size-[3px] rounded-full bg-ink/25" aria-hidden />
               <span>
@@ -88,6 +93,22 @@ export function StudentShell({
         </div>
 
         <nav className="flex items-center gap-1.5 md:gap-2">
+          {isStaffRole(currentUser?.role) && !displayUser ? (
+            <select
+              value={staffSelectedGrade}
+              onChange={(event) =>
+                selectStaffGrade(Number(event.target.value))
+              }
+              className="h-12 rounded-xl border border-ink/10 bg-white px-3 text-[14px] font-extrabold text-ink"
+              aria-label="Khối lớp đang xem"
+            >
+              {ALL_GRADES.map((grade) => (
+                <option key={grade} value={grade}>
+                  Xem Lớp {grade}
+                </option>
+              ))}
+            </select>
+          ) : null}
           <Link
             href="/history"
             className="inline-flex h-12 items-center gap-2 rounded-xl border border-ink/8 bg-white px-3 text-[14.5px] font-extrabold transition-[transform,border-color] hover:-translate-y-px hover:border-ink/20"

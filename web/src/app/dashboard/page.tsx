@@ -135,10 +135,14 @@ function DashboardContent() {
     classSections,
     enrollments,
     selectedAcademicYearId,
-    selectedClassSectionId,
+    staffSelectedGrade,
+    selectStaffGrade,
   } = useApp();
   const { showToast } = useToast();
   const [selectedStudentId, setSelectedStudentId] = useState("");
+  const [staffClassSectionId, setStaffClassSectionId] = useState<
+    string | null
+  >(null);
   const [studentDetails, setStudentDetails] =
     useState<StudentDashboardDetails | null>(null);
   const [studentViewLoading, setStudentViewLoading] = useState(false);
@@ -194,24 +198,57 @@ function DashboardContent() {
   }, [isStaff, loadStudentDetails, selectedStudentId]);
 
   useEffect(() => {
+    setStaffClassSectionId(null);
+  }, [selectedAcademicYearId, staffSelectedGrade]);
+
+  useEffect(() => {
     setSelectedStudentId("");
-  }, [selectedAcademicYearId, selectedClassSectionId]);
+  }, [
+    selectedAcademicYearId,
+    staffSelectedGrade,
+    staffClassSectionId,
+  ]);
+
+  const staffClassSections = useMemo(
+    () =>
+      classSections
+        .filter(
+          (section) =>
+            section.academicYearId === selectedAcademicYearId &&
+            section.grade === staffSelectedGrade,
+        )
+        .sort(
+          (first, second) =>
+            first.className.localeCompare(second.className, "vi"),
+        ),
+    [classSections, selectedAcademicYearId, staffSelectedGrade],
+  );
+
+  const staffClassSection = staffClassSections.find(
+    (section) => section.id === staffClassSectionId,
+  );
 
   const studentOptions = useMemo(
     () =>
       users
         .filter((user) => user.role === "student")
         .filter((student) => {
-          if (!selectedAcademicYearId) return true;
+          if (!selectedAcademicYearId) {
+            return student.grade === staffSelectedGrade;
+          }
           const enrollment = enrollments.find(
             (item) =>
               item.userId === student.id &&
               item.academicYearId === selectedAcademicYearId,
           );
           if (!enrollment) return false;
+          const section = classSections.find(
+            (item) => item.id === enrollment.classSectionId,
+          );
+          if (section?.grade !== staffSelectedGrade) return false;
           return (
-            !selectedClassSectionId ||
-            enrollment.classSectionId === selectedClassSectionId
+            !staffClassSectionId ||
+            enrollment.classSectionId === staffClassSectionId
           );
         })
         .sort(
@@ -238,14 +275,17 @@ function DashboardContent() {
       classSections,
       enrollments,
       selectedAcademicYearId,
-      selectedClassSectionId,
+      staffClassSectionId,
+      staffSelectedGrade,
       users,
     ],
   );
 
   const selectedStudent = studentDetails?.student;
   const viewUserId = selectedStudent?.id ?? currentUser?.id;
-  const viewGrade = selectedStudent?.grade ?? currentUser?.grade ?? 1;
+  const viewGrade =
+    selectedStudent?.grade ??
+    (isStaff ? staffSelectedGrade : currentUser?.grade ?? 1);
   const viewAttempts = useMemo<QuizAttempt[]>(
     () =>
       selectedStudent
@@ -361,16 +401,40 @@ function DashboardContent() {
     >
       {isStaff ? (
         <Sheet className="mb-4 px-4 py-4">
-          <div className="grid gap-3 md:grid-cols-[minmax(0,420px)_1fr] md:items-end">
-            <SelectInput
-              label="Xem giao diện học sinh"
-              value={selectedStudentId}
-              onChange={setSelectedStudentId}
-              options={[
-                { value: "", label: "Giao diện mặc định" },
-                ...studentOptions,
-              ]}
-            />
+          <div className="grid gap-3 md:grid-cols-[minmax(0,720px)_1fr] md:items-end">
+            <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+              <SelectInput
+                label="Chọn lớp"
+                value={staffClassSectionId ?? ""}
+                onChange={(value) =>
+                  setStaffClassSectionId(value || null)
+                }
+                options={[
+                  {
+                    value: "",
+                    label: `Tất cả lớp Khối ${staffSelectedGrade}`,
+                  },
+                  ...staffClassSections.map((section) => ({
+                    value: section.id,
+                    label: `Lớp ${section.className} · Khối ${section.grade}`,
+                  })),
+                ]}
+              />
+              <SelectInput
+                label="Xem giao diện học sinh"
+                value={selectedStudentId}
+                onChange={setSelectedStudentId}
+                options={[
+                  {
+                    value: "",
+                    label: staffClassSection
+                      ? `Giao diện mặc định · Lớp ${staffClassSection.className}`
+                      : `Giao diện mặc định · Tất cả lớp Khối ${staffSelectedGrade}`,
+                  },
+                  ...studentOptions,
+                ]}
+              />
+            </div>
             <p className="text-[13px] font-semibold text-ink/55">
               {selectedStudentId
                 ? "Chế độ xem chỉ đọc. Giáo viên không thể làm bài hoặc thay đổi dữ liệu học sinh."
@@ -466,26 +530,49 @@ function DashboardContent() {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-2.5 rounded-[20px] bg-sheet px-3.5 py-3 md:gap-5 md:px-5 md:py-3.5">
-        <span className="text-[12.5px] font-extrabold text-ink/55">
+      <div className="flex items-center gap-2.5 rounded-[20px] bg-sheet px-3.5 py-3 md:gap-5 md:px-5 md:py-3.5">
+        <span className="shrink-0 text-[12.5px] font-extrabold text-ink/55">
           Các khối lớp
         </span>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex min-w-0 flex-1 gap-2 overflow-x-scroll pb-3">
           {ALL_GRADES.map((grade) => {
             const isCurrentGrade = grade === currentGrade;
-            return (
-              <span
+            const content = (
+              <>
+                Lớp {grade}
+                {isCurrentGrade ? (
+                  <span className="text-[10px] text-ink/75">
+                    {isStaff ? "Đang xem" : "Khối của bạn"}
+                  </span>
+                ) : null}
+              </>
+            );
+            return isStaff ? (
+              <button
                 key={grade}
-                className={`flex h-[52px] w-[86px] flex-col items-center justify-center rounded-control border-[1.5px] text-[15px] font-extrabold ${
+                type="button"
+                onClick={() => {
+                  selectStaffGrade(grade);
+                  setSelectedStudentId("");
+                }}
+                className={`flex h-[52px] w-[86px] shrink-0 flex-col items-center justify-center rounded-control border-[1.5px] text-[15px] font-extrabold ${
                   isCurrentGrade
                     ? "border-[#2563eb] bg-toan text-ink shadow-[0_4px_0_#2563eb]"
                     : "border-ink/10 bg-white text-ink/45"
                 }`}
               >
-                Lớp {grade}
-                {isCurrentGrade ? (
-                  <span className="text-[10px] text-ink/75">Khối của bạn</span>
-                ) : null}
+                {content}
+              </button>
+            ) : (
+              <span
+                key={grade}
+                className={`flex h-[52px] w-[86px] shrink-0 flex-col items-center justify-center rounded-control border-[1.5px] text-[15px] font-extrabold ${
+                  isCurrentGrade
+                    ? "border-[#2563eb] bg-toan text-ink shadow-[0_4px_0_#2563eb]"
+                    : "border-ink/10 bg-white text-ink/45"
+                }`}
+              >
+                {content}
               </span>
             );
           })}
