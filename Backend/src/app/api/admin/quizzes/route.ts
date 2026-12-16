@@ -5,6 +5,10 @@ import {
   readJson,
 } from "@/lib/server/auth";
 import {
+  assignQuizToAcademicYearGradeWide,
+  currentAcademicYear,
+} from "@/lib/server/academic-years";
+import {
   questionToDatabase,
   toQuiz,
 } from "@/lib/server/models";
@@ -44,6 +48,7 @@ export async function POST(request: Request) {
 
     const baseId = `g${body.grade}_${body.subject}_${slugify(body.title) || "de-moi"}`;
     const db = getSupabase();
+    const academicYear = await currentAcademicYear(db);
     const { data: existingRows, error: existingError } = await db
       .from("quizzes")
       .select("id")
@@ -92,6 +97,37 @@ export async function POST(request: Request) {
       .select("*")
       .single();
     if (error) throw new Error(`Không thể tạo bộ đề: ${error.message}`);
+
+    if (academicYear) {
+      try {
+        await assignQuizToAcademicYearGradeWide(
+          db,
+          academicYear.id,
+          id,
+          body.grade,
+        );
+      } catch (assignmentError) {
+        const rollback = await db
+          .from("quizzes")
+          .delete()
+          .eq("id", id)
+          .select("id")
+          .maybeSingle();
+        if (rollback.error || !rollback.data) {
+          console.error(
+            "Không thể hoàn tác bộ đề sau khi tự gán thất bại:",
+            rollback.error,
+          );
+          throw new Error(
+            `Không thể tự gán bộ đề cho niên khóa hiện tại (${assignmentError instanceof Error ? assignmentError.message : "lỗi không xác định"}); đồng thời không thể hoàn tác bộ đề đã tạo.`,
+          );
+        }
+        throw new Error(
+          `Không thể tự gán bộ đề cho niên khóa hiện tại (${assignmentError instanceof Error ? assignmentError.message : "lỗi không xác định"}). Bộ đề vừa tạo đã được hoàn tác.`,
+        );
+      }
+    }
+
     return Response.json({ quiz: toQuiz(data) }, { status: 201 });
   } catch (error) {
     return errorResponse(error);

@@ -135,6 +135,24 @@ export async function currentAcademicYear(
   return fallbackResult.data ? toAcademicYear(fallbackResult.data) : null;
 }
 
+export async function assignQuizToAcademicYearGradeWide(
+  db: Database,
+  academicYearId: string,
+  quizId: string,
+  grade: number,
+): Promise<void> {
+  const { error } = await db.from("quiz_assignments").insert({
+    academic_year_id: academicYearId,
+    quiz_id: quizId,
+    grade,
+    class_section_id: null,
+    is_published: true,
+    available_from: null,
+    available_until: null,
+  });
+  if (error) throw new Error(error.message);
+}
+
 export async function resolveStudentAcademicContext(
   db: Database,
   userId: string,

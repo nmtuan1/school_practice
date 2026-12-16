@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { assignedQuizIds } from "./academic-years";
+import {
+  assignedQuizIds,
+  assignQuizToAcademicYearGradeWide,
+} from "./academic-years";
 import type { getSupabase } from "./supabase";
 
 function createAssignmentDatabase(rows: unknown[]) {
@@ -85,5 +88,57 @@ describe("assignedQuizIds", () => {
     });
 
     expect(result).toEqual(["grade-wide", "current-class"]);
+  });
+});
+
+describe("assignQuizToAcademicYearGradeWide", () => {
+  it("creates an active grade-wide assignment for the selected year", async () => {
+    let insertedRow: unknown;
+    const db = {
+      from(table: string) {
+        expect(table).toBe("quiz_assignments");
+        return {
+          insert(row: unknown) {
+            insertedRow = row;
+            return Promise.resolve({ error: null });
+          },
+        };
+      },
+    } as unknown as ReturnType<typeof getSupabase>;
+
+    await assignQuizToAcademicYearGradeWide(
+      db,
+      "year-1",
+      "grade-1-math-new",
+      1,
+    );
+
+    expect(insertedRow).toEqual({
+      academic_year_id: "year-1",
+      quiz_id: "grade-1-math-new",
+      grade: 1,
+      class_section_id: null,
+      is_published: true,
+      available_from: null,
+      available_until: null,
+    });
+  });
+
+  it("surfaces assignment persistence errors", async () => {
+    const db = {
+      from() {
+        return {
+          insert() {
+            return Promise.resolve({
+              error: { message: "assignment insert failed" },
+            });
+          },
+        };
+      },
+    } as unknown as ReturnType<typeof getSupabase>;
+
+    await expect(
+      assignQuizToAcademicYearGradeWide(db, "year-1", "quiz-1", 1),
+    ).rejects.toThrow("assignment insert failed");
   });
 });
