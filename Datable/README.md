@@ -40,8 +40,9 @@ Nếu database đã được khởi tạo trước khi có quản lý niên khó
 [`migrations/20261214_academic_years.sql`](./migrations/20261214_academic_years.sql)
 trong Supabase SQL Editor trước khi deploy. Migration tạo niên khóa mặc định
 `2026-2027`, chuyển học sinh hiện tại thành ghi danh năm đó và gán các đề hiện
-có cho niên khóa này. Các đề hiện có được đặt thành version 1; khi sửa đề đã
-có lượt làm bài, hệ thống tạo version mới thay vì ghi đè nội dung cũ.
+có cho niên khóa này. Khi sửa đề, nội dung được cập nhật trực tiếp; các bản ghi
+phiên bản cũ (nếu có) chỉ phục vụ kết quả làm bài trước đây và không xuất hiện
+trong danh sách đề đang sử dụng.
 
 ## Cấp quyền giáo viên
 

@@ -134,6 +134,19 @@ export async function GET() {
     }
     const settings = settingsFromRows(settingsResult.data ?? []);
 
+    const latestQuizRows = new Map<
+      string,
+      (typeof quizResult.data)[number]
+    >();
+    for (const row of quizResult.data ?? []) {
+      const bankId =
+        typeof row.bank_id === "string" ? row.bank_id : String(row.id);
+      const current = latestQuizRows.get(bankId);
+      if (!current || Number(row.version ?? 1) > Number(current.version ?? 1)) {
+        latestQuizRows.set(bankId, row);
+      }
+    }
+
     let users = [currentUserForResponse];
     if (isStaff) {
       const { data: userRows, error: userError } = await db
@@ -154,7 +167,7 @@ export async function GET() {
       classSections: academicData.classSections,
       enrollments: academicData.enrollments,
       users,
-      quizzes: (quizResult.data ?? [])
+      quizzes: [...latestQuizRows.values()]
         .filter(
           (row) =>
             isStaff ||
