@@ -27,7 +27,10 @@ import { useToast } from "@/lib/toast";
 import { hasStaffComment, messagesForAttempt } from "@/lib/student-comments";
 import { getSubject } from "@/lib/subjects";
 import { isStaffRole } from "@/lib/types";
-import { buildWeakReviewQuestions } from "@/lib/weak-review";
+import {
+  buildUnresolvedWeakQuestionIdsByQuiz,
+  buildWeakReviewQuestions,
+} from "@/lib/weak-review";
 
 function SubjectContent() {
   const params = useParams<{ subject: string }>();
@@ -62,6 +65,17 @@ function SubjectContent() {
         : [],
     [attempts, currentGrade, currentUser, subject],
   );
+  const weakQuestionIdsByQuiz = useMemo(
+    () =>
+      currentUser
+        ? buildUnresolvedWeakQuestionIdsByQuiz(
+            subjectAttempts,
+            subjectQuizzes,
+            currentUser.id,
+          )
+        : new Map<string, Set<string>>(),
+    [currentUser, subjectAttempts, subjectQuizzes],
+  );
   const attemptsWithFeedback = useMemo(
     () =>
       new Set(
@@ -93,12 +107,6 @@ function SubjectContent() {
   const accuracy = weightedAccuracy(subjectAttempts);
   const stars = subjectAttempts.reduce((sum, a) => sum + a.starsEarned, 0);
   const completedQuizIds = new Set(subjectAttempts.map((a) => a.quizId));
-  const weakQuestionIdsByQuiz = new Map<string, Set<string>>();
-  for (const attempt of subjectAttempts) {
-    const quizWrongIds = weakQuestionIdsByQuiz.get(attempt.quizId) ?? new Set();
-    attempt.wrongQuestionIds.forEach((id) => quizWrongIds.add(id));
-    weakQuestionIdsByQuiz.set(attempt.quizId, quizWrongIds);
-  }
   const weakReviewQuestions = currentUser
     ? buildWeakReviewQuestions(
         subjectQuizzes,
@@ -230,6 +238,11 @@ function SubjectContent() {
                 ? `${completedQuizIds.size} English practice sets completed`
                 : `Trong ${completedQuizIds.size} bài ${subject.name} đã hoàn thành`}
             </p>
+            <p className="mt-1 text-[11px] font-semibold text-ink/65">
+              {isEnglishPractice
+                ? "A question leaves this list after two correct answers in a row."
+                : "Câu sai sẽ được loại khỏi danh sách khi bé trả lời đúng 2 lần liên tiếp."}
+            </p>
           </div>
           <Link
             href={`/quiz/${weakQuiz.id}?weak=1`}
@@ -280,6 +293,8 @@ function SubjectContent() {
               0,
             );
             const done = quizAttempts.length > 0;
+            const wrongQuestionCount =
+              weakQuestionIdsByQuiz.get(quiz.id)?.size ?? 0;
             const commentedAttempts = quizAttempts.filter((attempt) =>
               attemptsWithFeedback.has(attempt.id),
             );
@@ -317,6 +332,23 @@ function SubjectContent() {
                       <Chip tone="good">{isEnglishPractice ? "New" : "Đề mới"}</Chip>
                     ) : null}
                   </div>
+                  <p
+                    className={`mt-1 text-[11px] font-bold ${
+                      wrongQuestionCount > 0
+                        ? "text-amber-700"
+                        : "text-ink/45"
+                    }`}
+                  >
+                    {isEnglishPractice
+                      ? wrongQuestionCount > 0
+                        ? `${wrongQuestionCount} ${
+                            wrongQuestionCount === 1 ? "question" : "questions"
+                          } to review`
+                        : "No questions to review"
+                      : wrongQuestionCount > 0
+                        ? `${wrongQuestionCount} câu sai cần làm lại`
+                        : "Chưa có câu sai cần làm lại"}
+                  </p>
                   {commentedAttempts.length > 0 ? (
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <Chip tone="good">

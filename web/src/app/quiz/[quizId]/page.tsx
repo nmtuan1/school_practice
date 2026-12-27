@@ -34,7 +34,10 @@ import {
   parseMultipleSelectAnswer,
 } from "@/lib/answers";
 import { isStaffRole, type AnswerValue, type Question, type SpeechLang } from "@/lib/types";
-import { buildWeakReviewQuestions } from "@/lib/weak-review";
+import {
+  buildUnresolvedWeakQuestionIdsByQuiz,
+  buildWeakReviewQuestions,
+} from "@/lib/weak-review";
 
 /* Answer helpers live in @/lib/answers so the quiz player and result agree. */
 
@@ -269,7 +272,14 @@ function QuizContent() {
   const params = useParams<{ quizId: string }>();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { currentUser, quizzes, attempts, settings, recordAttempt } = useApp();
+  const {
+    currentUser,
+    quizzes,
+    attempts,
+    settings,
+    recordAttempt,
+    recordAttempts,
+  } = useApp();
   const { showToast } = useToast();
   const weakMode = searchParams.get("weak") === "1";
 
@@ -435,22 +445,23 @@ function QuizContent() {
   );
 
   const weakQuestionIdsByQuiz = useMemo(() => {
-    const wrongIdsByQuiz = new Map<string, Set<string>>();
-    if (!currentUser || !quiz) return wrongIdsByQuiz;
-    for (const attempt of attempts) {
-      if (
-        attempt.userId !== currentUser.id ||
-        attempt.subject !== quiz.subject ||
-        attempt.grade !== quiz.grade
-      ) {
-        continue;
-      }
-      const wrongIds = wrongIdsByQuiz.get(attempt.quizId) ?? new Set<string>();
-      attempt.wrongQuestionIds.forEach((id) => wrongIds.add(id));
-      wrongIdsByQuiz.set(attempt.quizId, wrongIds);
-    }
-    return wrongIdsByQuiz;
-  }, [attempts, currentUser, quiz]);
+    if (!currentUser || !quiz) return new Map<string, Set<string>>();
+    const subjectQuizzes = quizzes.filter(
+      (item) =>
+        item.subject === quiz.subject && item.grade === quiz.grade,
+    );
+    const subjectAttempts = attempts.filter(
+      (attempt) =>
+        attempt.userId === currentUser.id &&
+        attempt.subject === quiz.subject &&
+        attempt.grade === quiz.grade,
+    );
+    return buildUnresolvedWeakQuestionIdsByQuiz(
+      subjectAttempts,
+      subjectQuizzes,
+      currentUser.id,
+    );
+  }, [attempts, currentUser, quiz, quizzes]);
 
   const questionEntries = useMemo(() => {
     if (!quiz) return [];
@@ -924,7 +935,7 @@ function QuizContent() {
 
         const groupedAttempts = [...groups.values()];
         let recordedDuration = 0;
-        for (const [groupIndex, group] of groupedAttempts.entries()) {
+        const attemptDrafts = groupedAttempts.map((group, groupIndex) => {
           const groupDuration =
             groupIndex === groupedAttempts.length - 1
               ? duration - recordedDuration
@@ -932,7 +943,7 @@ function QuizContent() {
                   (duration * group.questionIds.length) / questions.length,
                 );
           recordedDuration += groupDuration;
-          await recordAttempt({
+          return {
             userId: currentUser.id,
             quizId: group.sourceQuiz.id,
             grade: group.sourceQuiz.grade,
@@ -940,8 +951,9 @@ function QuizContent() {
             durationSeconds: groupDuration,
             answersSnapshot: group.answers,
             questionIds: group.questionIds,
-          });
-        }
+          };
+        });
+        await recordAttempts(attemptDrafts);
       } else {
         const answersSnapshot = Object.fromEntries(
           questionEntries.flatMap(({ question: sourceQuestion }, index) => {
@@ -984,6 +996,7 @@ function QuizContent() {
     questions,
     quiz,
     recordAttempt,
+    recordAttempts,
     router,
     showToast,
     weakMode,

@@ -86,6 +86,34 @@ interface BootstrapResponse
   historyQuizzes?: Quiz[];
 }
 
+function mergeRecordedAttempts(
+  previous: PersistedState,
+  recordedAttempts: QuizAttempt[],
+): PersistedState {
+  const quizIds = new Set(recordedAttempts.map((attempt) => attempt.quizId));
+  const starsByUser = new Map<string, number>();
+  for (const attempt of recordedAttempts) {
+    starsByUser.set(
+      attempt.userId,
+      (starsByUser.get(attempt.userId) ?? 0) + attempt.starsEarned,
+    );
+  }
+
+  return {
+    ...previous,
+    attempts: [...recordedAttempts, ...previous.attempts],
+    quizReminders: previous.quizReminders.filter(
+      (reminder) => !quizIds.has(reminder.quizId),
+    ),
+    users: previous.users.map((user) => {
+      const earnedStars = starsByUser.get(user.id) ?? 0;
+      return earnedStars > 0
+        ? { ...user, totalStars: user.totalStars + earnedStars }
+        : user;
+    }),
+  };
+}
+
 async function apiRequest<T>(
   path: string,
   init?: RequestInit,
@@ -131,6 +159,17 @@ export interface NewStudentInput {
   academicYearId: string;
 }
 
+type QuizAttemptDraft = Omit<
+  QuizAttempt,
+  | "id"
+  | "completedAt"
+  | "score"
+  | "totalQuestions"
+  | "accuracyPct"
+  | "starsEarned"
+  | "wrongQuestionIds"
+> & { questionIds: string[] };
+
 interface AppContextValue extends PersistedState {
   hydrated: boolean;
   backendError: string | null;
@@ -146,18 +185,8 @@ interface AppContextValue extends PersistedState {
   addQuiz: (input: NewQuizInput) => Promise<Quiz>;
   updateQuiz: (quizId: string, input: UpdateQuizInput) => Promise<Quiz>;
   deleteQuiz: (quizId: string) => Promise<void>;
-  recordAttempt: (
-    attempt: Omit<
-      QuizAttempt,
-      | "id"
-      | "completedAt"
-      | "score"
-      | "totalQuestions"
-      | "accuracyPct"
-      | "starsEarned"
-      | "wrongQuestionIds"
-    > & { questionIds: string[] },
-  ) => Promise<QuizAttempt>;
+  recordAttempt: (attempt: QuizAttemptDraft) => Promise<QuizAttempt>;
+  recordAttempts: (attempts: QuizAttemptDraft[]) => Promise<QuizAttempt[]>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   addStudent: (input: NewStudentInput) => Promise<string | null>;
   resetStudentPassword: (userId: string) => Promise<string>;
@@ -419,22 +448,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           durationSeconds: draft.durationSeconds,
         }),
       });
-      setState((previous) => ({
-        ...previous,
-        attempts: [result.attempt, ...previous.attempts],
-        quizReminders: previous.quizReminders.filter(
-          (reminder) => reminder.quizId !== result.attempt.quizId,
-        ),
-        users: previous.users.map((user) =>
-          user.id === result.attempt.userId
-            ? {
-                ...user,
-                totalStars: user.totalStars + result.attempt.starsEarned,
-              }
-            : user,
-        ),
-      }));
+      setState((previous) =>
+        mergeRecordedAttempts(previous, [result.attempt]),
+      );
       return result.attempt;
+    },
+    [],
+  );
+
+  const recordAttempts = useCallback<AppContextValue["recordAttempts"]>(
+    async (drafts) => {
+      const result = await apiRequest<{ attempts: QuizAttempt[] }>(
+        "/api/attempts/batch",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            attempts: drafts.map(
+              ({ quizId, questionIds, answersSnapshot, durationSeconds }) => ({
+                quizId,
+                questionIds,
+                answersSnapshot: answersSnapshot ?? {},
+                durationSeconds,
+              }),
+            ),
+          }),
+        },
+      );
+      setState((previous) => mergeRecordedAttempts(previous, result.attempts));
+      return result.attempts;
     },
     [],
   );
@@ -531,6 +572,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateQuiz,
       deleteQuiz,
       recordAttempt,
+      recordAttempts,
       updateSettings,
       addStudent,
       resetStudentPassword,
@@ -553,6 +595,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateQuiz,
       deleteQuiz,
       recordAttempt,
+      recordAttempts,
       updateSettings,
       addStudent,
       resetStudentPassword,

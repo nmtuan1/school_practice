@@ -5,6 +5,7 @@ import type {
   SubjectId,
   SubjectProgress,
 } from "./types";
+import { buildUnresolvedWeakQuestionIdsByQuiz } from "./weak-review";
 
 /** Star rule: below 60% → 1 star, 60–79% → 2 stars, 80–100% → 3 stars. */
 export function starsForAccuracy(accuracyPct: number): 1 | 2 | 3 {
@@ -79,8 +80,10 @@ export function buildSubjectProgress(
       .filter((id) => published.some((q) => q.id === id)),
   );
 
-  const weak = new Set<string>();
-  subjectAttempts.forEach((a) => a.wrongQuestionIds.forEach((id) => weak.add(id)));
+  const weak = new Set(
+    [...buildUnresolvedWeakQuestionIdsByQuiz(subjectAttempts, published, userId).values()]
+      .flatMap((questionIds) => [...questionIds]),
+  );
 
   const lastPracticedAt = subjectAttempts
     .map((a) => a.completedAt)
