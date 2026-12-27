@@ -2,10 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { Avatar } from "@/components/ui/bits";
-import type { StudentLeaderboards } from "@/lib/student-rankings";
+import type {
+  StudentLeaderboards,
+  WeeklyStudentLeaderboards,
+} from "@/lib/student-rankings";
 
 interface LeaderboardResponse {
   leaderboards: StudentLeaderboards;
+  weeklyLeaderboards: WeeklyStudentLeaderboards;
 }
 
 const CATEGORIES = [
@@ -35,6 +39,11 @@ const PLACES = [
   { rank: 3, label: "Ba", medal: "🥉", color: "border-[#e8c19c] bg-[#fff4eb]" },
 ] as const;
 
+function formatWeekDate(dateKey: string): string {
+  const [year, month, day] = dateKey.split("-");
+  return `${day}/${month}/${year}`;
+}
+
 export function ClassLeaderboards({
   grade,
   className,
@@ -45,6 +54,8 @@ export function ClassLeaderboards({
   const [leaderboards, setLeaderboards] = useState<StudentLeaderboards | null>(
     null,
   );
+  const [weeklyLeaderboards, setWeeklyLeaderboards] =
+    useState<WeeklyStudentLeaderboards | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const [openStudentId, setOpenStudentId] = useState<string | null>(null);
@@ -69,10 +80,13 @@ export function ClassLeaderboards({
         if (!response.ok) {
           throw new Error(payload?.error ?? "Không thể tải bảng vinh danh.");
         }
-        if (!payload?.leaderboards) {
+        if (!payload?.leaderboards || !payload.weeklyLeaderboards) {
           throw new Error("Dữ liệu bảng vinh danh không hợp lệ.");
         }
-        if (active) setLeaderboards(payload.leaderboards);
+        if (active) {
+          setLeaderboards(payload.leaderboards);
+          setWeeklyLeaderboards(payload.weeklyLeaderboards);
+        }
       } catch (loadError) {
         if (active) {
           setError(
@@ -127,6 +141,7 @@ export function ClassLeaderboards({
           </button>
         </div>
       ) : leaderboards ? (
+        <>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           {CATEGORIES.map((category) => {
             const entries = leaderboards[category.key];
@@ -248,6 +263,71 @@ export function ClassLeaderboards({
             );
           })}
         </div>
+        {weeklyLeaderboards && (
+          <div className="mt-5 border-t border-ink/8 pt-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <h3 className="text-[15px] font-black md:text-[16px]">
+                Vinh danh tuần: {weeklyLeaderboards.weekNumber}
+              </h3>
+              <p className="text-[11px] font-semibold text-ink/55">
+                Thứ Hai {formatWeekDate(weeklyLeaderboards.startDate)} – Chủ Nhật{" "}
+                {formatWeekDate(weeklyLeaderboards.endDate)}
+              </p>
+            </div>
+            <div className="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-3">
+              {CATEGORIES.map((category) => {
+                const entries =
+                  weeklyLeaderboards.leaderboards[category.key];
+                return (
+                  <article
+                    key={category.key}
+                    aria-label={`Vinh danh tuần: ${category.title}`}
+                    className="min-w-0 rounded-xl bg-[#fbfcfe] p-3"
+                  >
+                    <h4 className="flex items-center gap-1.5 text-[12px] font-black">
+                      <span aria-hidden>{category.icon}</span>
+                      {category.title}
+                    </h4>
+                    {entries.length === 0 ? (
+                      <p className="mt-2 text-[11px] font-semibold text-ink/45">
+                        Chưa có dữ liệu tuần này
+                      </p>
+                    ) : (
+                      <ol className="mt-2 space-y-1.5">
+                        {entries.map((entry, index) => (
+                          <li
+                            key={entry.id}
+                            className="flex min-w-0 items-center gap-1.5 text-[11px]"
+                          >
+                            <span className="w-5 shrink-0 text-center" aria-hidden>
+                              {["🥇", "🥈", "🥉"][index]}
+                            </span>
+                            <span className="sr-only">
+                              Hạng {["Nhất", "Nhì", "Ba"][index]}:
+                            </span>
+                            <span
+                              className="min-w-0 flex-1 truncate font-semibold"
+                              title={entry.fullName}
+                            >
+                              {entry.fullName}
+                            </span>
+                            <span className="shrink-0 font-black">
+                              {entry.value}{" "}
+                              <span className="font-semibold text-ink/55">
+                                {category.unit}
+                              </span>
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        </>
       ) : (
         <p
           role="status"

@@ -43,8 +43,19 @@ import type {
 
 const LETTERS = ["A", "B", "C", "D"];
 const MAX_QUESTIONS = 50;
+const QUESTION_TYPE_OPTIONS: { value: QuestionType; label: string }[] = [
+  { value: "multiple_choice", label: "Trắc nghiệm" },
+  { value: "multiple_select", label: "Trắc nghiệm nhiều lựa chọn" },
+  { value: "true_false", label: "Đúng / Sai" },
+  { value: "fill_blank", label: "Điền trống" },
+  { value: "matching", label: "Nối câu" },
+];
 const INPUT_CLASS =
   "h-11 w-full rounded-xl border-[1.5px] border-ink/12 bg-sheet px-3 text-[14px] font-bold outline-none placeholder:font-semibold placeholder:text-ink/35 focus:border-ink focus:bg-white";
+
+function isQuestionType(value: string): value is QuestionType {
+  return QUESTION_TYPE_OPTIONS.some((option) => option.value === value);
+}
 
 let keySeed = 0;
 function nextKey() {
@@ -65,6 +76,7 @@ interface BuilderQuestion {
   explanation: string;
   options: { id: string; label: string }[];
   correctOptionId: string;
+  correctOptionIds?: string[];
   correctBool: boolean;
   fillAnswer: string;
   wordBank?: string;
@@ -85,6 +97,7 @@ function emptyQuestion(): BuilderQuestion {
     explanation: "",
     options,
     correctOptionId: options[0].id,
+    correctOptionIds: [options[0].id],
     correctBool: true,
     fillAnswer: "",
     wordBank: "",
@@ -193,6 +206,17 @@ function toQuestion(q: BuilderQuestion): Question {
     return { ...base, type: "multiple_choice", options, correctOptionId };
   }
 
+  if (q.type === "multiple_select") {
+    const options = q.options
+      .filter((o) => o.label.trim())
+      .map((o) => ({ id: o.id, label: o.label.trim() }));
+    const optionIds = new Set(options.map((option) => option.id));
+    const correctOptionIds = (q.correctOptionIds ?? []).filter((id) =>
+      optionIds.has(id),
+    );
+    return { ...base, type: "multiple_select", options, correctOptionIds };
+  }
+
   if (q.type === "true_false") {
     return { ...base, type: "true_false", correct: q.correctBool };
   }
@@ -227,6 +251,15 @@ function isReady(q: BuilderQuestion): boolean {
   if (q.type === "multiple_choice") {
     const filled = q.options.filter((o) => o.label.trim());
     return filled.length >= 2 && filled.some((o) => o.id === q.correctOptionId);
+  }
+  if (q.type === "multiple_select") {
+    const filledIds = new Set(
+      q.options.filter((option) => option.label.trim()).map((option) => option.id),
+    );
+    return (
+      filledIds.size >= 2 &&
+      (q.correctOptionIds ?? []).some((id) => filledIds.has(id))
+    );
   }
   if (q.type === "fill_blank") return q.fillAnswer.trim().length > 0;
   if (q.type === "matching") {
@@ -365,6 +398,30 @@ function BuilderContent() {
     );
   };
 
+  const changeQuestionType = (key: string, type: QuestionType) => {
+    setQuestions((previous) =>
+      previous.map((question) => {
+        if (question.key !== key) return question;
+        if (type === "multiple_select" && question.type === "multiple_choice") {
+          return {
+            ...question,
+            type,
+            correctOptionIds: [question.correctOptionId],
+          };
+        }
+        if (type === "multiple_choice" && question.type === "multiple_select") {
+          return {
+            ...question,
+            type,
+            correctOptionId:
+              question.correctOptionIds?.[0] ?? question.options[0]?.id ?? "",
+          };
+        }
+        return { ...question, type };
+      }),
+    );
+  };
+
   const resize = (count: number) => {
     if (count < questions.length) {
       questions.slice(count).forEach((question) => {
@@ -439,6 +496,9 @@ function BuilderContent() {
       prev.map((q) => {
         if (q.key !== key || q.options.length <= 2) return q;
         const options = q.options.filter((o) => o.id !== optionId);
+        const remainingCorrectOptionIds = (q.correctOptionIds ?? []).filter(
+          (id) => id !== optionId,
+        );
         return {
           ...q,
           options,
@@ -446,6 +506,12 @@ function BuilderContent() {
             q.correctOptionId === optionId
               ? (options[0]?.id ?? "")
               : q.correctOptionId,
+          correctOptionIds:
+            remainingCorrectOptionIds.length > 0
+              ? remainingCorrectOptionIds
+              : options[0]
+                ? [options[0].id]
+                : [],
         };
       }),
     );
@@ -514,6 +580,18 @@ function BuilderContent() {
           list.push(`Câu ${i + 1}: cần ít nhất 2 lựa chọn có nội dung.`);
         } else if (!filled.some((o) => o.id === q.correctOptionId)) {
           list.push(`Câu ${i + 1}: đáp án đúng đang để trống.`);
+        }
+      }
+      if (q.type === "multiple_select") {
+        const filled = q.options.filter((o) => o.label.trim());
+        const correctOptionIds = q.correctOptionIds ?? [];
+        if (filled.length < 2) {
+          list.push(`Câu ${i + 1}: cần ít nhất 2 lựa chọn có nội dung.`);
+        } else if (
+          correctOptionIds.length === 0 ||
+          !correctOptionIds.some((id) => filled.some((o) => o.id === id))
+        ) {
+          list.push(`Câu ${i + 1}: cần chọn ít nhất một đáp án đúng.`);
         }
       }
       if (q.type === "fill_blank" && !q.fillAnswer.trim()) {
@@ -758,27 +836,18 @@ function BuilderContent() {
                   </span>
                   <span className="text-[13.5px] font-extrabold">Câu {i + 1}</span>
 
-                  <div className="flex gap-1 rounded-xl bg-ink/4 p-1">
-                    {[
-                      { value: "multiple_choice" as const, label: "Trắc nghiệm" },
-                      { value: "true_false" as const, label: "Đúng / Sai" },
-                      { value: "fill_blank" as const, label: "Điền trống" },
-                      { value: "matching" as const, label: "Nối câu" },
-                    ].map((option) => (
-                      <button
-                        key={option.value}
-                        type="button"
-                        onClick={() => patch(q.key, { type: option.value })}
-                        aria-pressed={q.type === option.value}
-                        className={`h-8 rounded-lg px-2.5 text-[12px] font-extrabold transition-colors ${
-                          q.type === option.value
-                            ? "bg-white text-ink shadow-[0_2px_0_rgba(1,22,39,0.08)]"
-                            : "text-ink/55 hover:text-ink"
-                        }`}
-                      >
-                        {option.label}
-                      </button>
-                    ))}
+                  <div className="min-w-[200px] flex-1 sm:max-w-[360px]">
+                    <SelectInput
+                      label="Loại câu hỏi"
+                      inline
+                      value={q.type}
+                      onChange={(value) => {
+                        if (isQuestionType(value)) {
+                          changeQuestionType(q.key, value);
+                        }
+                      }}
+                      options={QUESTION_TYPE_OPTIONS}
+                    />
                   </div>
 
                   <span className="ml-auto flex items-center gap-1">
@@ -887,21 +956,36 @@ function BuilderContent() {
                     được tải lên khi xuất bản đề.
                   </Helper>
 
-                  {q.type === "multiple_choice" ? (
+                  {q.type === "multiple_choice" ||
+                  q.type === "multiple_select" ? (
                     <div>
                       <p className="mb-2 text-[14px] font-extrabold">
-                        Lựa chọn và đáp án đúng
+                        {q.type === "multiple_select"
+                          ? "Lựa chọn và các đáp án đúng"
+                          : "Lựa chọn và đáp án đúng"}
                       </p>
                       <div className="flex flex-col gap-2">
                         {q.options.map((option, oi) => {
-                          const correct = q.correctOptionId === option.id;
+                          const correct =
+                            q.type === "multiple_choice"
+                              ? q.correctOptionId === option.id
+                              : (q.correctOptionIds ?? []).includes(option.id);
                           return (
                             <div key={option.id} className="flex items-center gap-2">
                               <button
                                 type="button"
-                                onClick={() =>
-                                  patch(q.key, { correctOptionId: option.id })
-                                }
+                                onClick={() => {
+                                  if (q.type === "multiple_choice") {
+                                    patch(q.key, { correctOptionId: option.id });
+                                    return;
+                                  }
+                                  const currentIds = q.correctOptionIds ?? [];
+                                  patch(q.key, {
+                                    correctOptionIds: correct
+                                      ? currentIds.filter((id) => id !== option.id)
+                                      : [...currentIds, option.id],
+                                  });
+                                }}
                                 aria-pressed={correct}
                                 aria-label={`Chọn ${LETTERS[oi]} là đáp án đúng`}
                                 className={`grid size-9 shrink-0 place-items-center rounded-full border-[1.8px] text-[12px] font-black transition-colors ${

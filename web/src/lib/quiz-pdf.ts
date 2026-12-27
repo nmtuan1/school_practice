@@ -34,7 +34,10 @@ function questionContent(question: Question, index: number): Content {
     content.push({ text: question.stage, style: "visual" });
   }
 
-  if (question.type === "multiple_choice") {
+  if (
+    question.type === "multiple_choice" ||
+    question.type === "multiple_select"
+  ) {
     question.options.forEach((option, optionIndex) => {
       content.push({
         text: `${String.fromCharCode(65 + optionIndex)}.  ${option.label}`,
@@ -87,6 +90,12 @@ function answerContent(question: Question, index: number): Content {
     answer =
       question.options.find((option) => option.id === question.correctOptionId)
         ?.label ?? "—";
+  } else if (question.type === "multiple_select") {
+    const correctOptionIds = new Set(question.correctOptionIds);
+    answer = question.options
+      .filter((option) => correctOptionIds.has(option.id))
+      .map((option) => option.label)
+      .join(", ");
   } else if (question.type === "true_false") {
     answer = question.correct ? "Đúng" : "Sai";
   } else if (question.type === "fill_blank") {

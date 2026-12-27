@@ -1,6 +1,7 @@
 import type {
   AppSettings,
   MultipleChoiceQuestion,
+  MultipleSelectQuestion,
   Question,
   Quiz,
   QuizAttempt,
@@ -22,6 +23,24 @@ function requiredString(value: unknown, field: string): string {
     throw new Error(`Dữ liệu câu hỏi không hợp lệ: thiếu ${field}.`);
   }
   return value;
+}
+
+function questionOptions(value: unknown, id: string) {
+  if (!Array.isArray(value)) {
+    throw new Error(`Câu hỏi ${id} thiếu danh sách lựa chọn.`);
+  }
+  return value.map((option, index) => {
+    if (typeof option === "string") {
+      return { id: `${id}_o${index + 1}`, label: option };
+    }
+    if (!isRecord(option) || typeof option.label !== "string") {
+      throw new Error(`Câu hỏi ${id} có lựa chọn không hợp lệ.`);
+    }
+    return {
+      id: typeof option.id === "string" ? option.id : `${id}_o${index + 1}`,
+      label: option.label,
+    };
+  });
 }
 
 export function questionFromDatabase(value: unknown): Question {
@@ -57,23 +76,7 @@ export function questionFromDatabase(value: unknown): Question {
   };
 
   if (value.type === "multiple_choice") {
-    if (!Array.isArray(value.options)) {
-      throw new Error(`Câu hỏi ${id} thiếu danh sách lựa chọn.`);
-    }
-    const options = value.options
-      .map((option, index) => {
-        if (typeof option === "string") {
-          return { id: `${id}_o${index + 1}`, label: option };
-        }
-        if (!isRecord(option) || typeof option.label !== "string") {
-          throw new Error(`Câu hỏi ${id} có lựa chọn không hợp lệ.`);
-        }
-        return {
-          id:
-            typeof option.id === "string" ? option.id : `${id}_o${index + 1}`,
-          label: option.label,
-        };
-      });
+    const options = questionOptions(value.options, id);
 
     const legacyCorrectOption =
       typeof value.correctOptionId === "string"
@@ -95,6 +98,34 @@ export function questionFromDatabase(value: unknown): Question {
       options,
       correctOptionId,
     } satisfies MultipleChoiceQuestion;
+  }
+
+  if (value.type === "multiple_select") {
+    const options = questionOptions(value.options, id);
+    const rawCorrectOptionIds = value.correctOptionIds;
+    const correctOptionIds = Array.isArray(rawCorrectOptionIds)
+      ? rawCorrectOptionIds.filter(
+          (optionId: unknown): optionId is string =>
+            typeof optionId === "string",
+        )
+      : [];
+    if (
+      !Array.isArray(rawCorrectOptionIds) ||
+      correctOptionIds.length !== rawCorrectOptionIds.length ||
+      correctOptionIds.length === 0 ||
+      !correctOptionIds.every((optionId) =>
+        options.some((option) => option.id === optionId),
+      ) ||
+      new Set(correctOptionIds).size !== correctOptionIds.length
+    ) {
+      throw new Error(`Câu hỏi ${id} thiếu đáp án đúng hợp lệ.`);
+    }
+    return {
+      ...base,
+      type: "multiple_select",
+      options,
+      correctOptionIds,
+    } satisfies MultipleSelectQuestion;
   }
 
   if (value.type === "true_false") {
@@ -197,6 +228,13 @@ export function questionToDatabase(question: Question): JsonRecord {
       correctAnswer:
         question.options.find((option) => option.id === question.correctOptionId)
           ?.label ?? "",
+    };
+  }
+  if (question.type === "multiple_select") {
+    return {
+      ...common,
+      options: question.options,
+      correctOptionIds: question.correctOptionIds,
     };
   }
   if (question.type === "true_false") {

@@ -16,14 +16,24 @@ import type { Question, QuestionType, Quiz } from "@/lib/types";
 
 const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
   multiple_choice: "Trắc nghiệm",
+  multiple_select: "Trắc nghiệm nhiều lựa chọn",
   true_false: "Đúng / Sai",
   fill_blank: "Điền trống",
   matching: "Nối cặp",
 };
 
 function cloneQuestion(question: Question): Question {
-  if (question.type === "multiple_choice") {
-    return { ...question, options: question.options.map((option) => ({ ...option })) };
+  if (
+    question.type === "multiple_choice" ||
+    question.type === "multiple_select"
+  ) {
+    return {
+      ...question,
+      options: question.options.map((option) => ({ ...option })),
+      ...(question.type === "multiple_select"
+        ? { correctOptionIds: question.correctOptionIds.slice() }
+        : {}),
+    };
   }
   if (question.type === "fill_blank") {
     return { ...question, wordBank: question.wordBank?.slice() };
@@ -57,6 +67,14 @@ function createQuestion(quizId: string, type: QuestionType): Question {
     { id: `${id}_a`, label: "" },
     { id: `${id}_b`, label: "" },
   ];
+  if (type === "multiple_select") {
+    return {
+      ...common,
+      type,
+      options,
+      correctOptionIds: [options[0].id],
+    };
+  }
   return { ...common, type, options, correctOptionId: options[0].id };
 }
 
@@ -83,6 +101,20 @@ function normalizeQuestion(question: Question): Question {
       )
         ? question.correctOptionId
         : (options[0]?.id ?? ""),
+    };
+  }
+  if (question.type === "multiple_select") {
+    const options = question.options
+      .filter((option) => option.label.trim())
+      .map((option) => ({ ...option, label: option.label.trim() }));
+    const optionIds = new Set(options.map((option) => option.id));
+    return {
+      ...common,
+      type: "multiple_select",
+      options,
+      correctOptionIds: question.correctOptionIds.filter((id) =>
+        optionIds.has(id),
+      ),
     };
   }
   if (question.type === "fill_blank") {
@@ -139,6 +171,19 @@ function validateDraft(quiz: Quiz): string[] {
         errors.push(`${prefix}: cần ít nhất 2 lựa chọn có nội dung.`);
       } else if (!options.some((option) => option.id === question.correctOptionId)) {
         errors.push(`${prefix}: cần chọn đáp án đúng.`);
+      }
+    }
+    if (question.type === "multiple_select") {
+      const options = question.options.filter((option) => option.label.trim());
+      if (options.length < 2) {
+        errors.push(`${prefix}: cần ít nhất 2 lựa chọn có nội dung.`);
+      } else if (
+        question.correctOptionIds.length === 0 ||
+        !question.correctOptionIds.every((id) =>
+          options.some((option) => option.id === id),
+        )
+      ) {
+        errors.push(`${prefix}: cần chọn ít nhất một đáp án đúng.`);
       }
     }
     if (question.type === "fill_blank" && !question.correctAnswer.trim()) {
@@ -573,88 +618,141 @@ function QuizManagementContent() {
                   </div>
                 </div>
 
-                {question.type === "multiple_choice" ? (
+                {question.type === "multiple_choice" ||
+                question.type === "multiple_select" ? (
                   <div className="mt-4">
                     <p className="mb-2 text-[13px] font-extrabold">
-                      Lựa chọn · bấm dấu tròn để chọn đáp án đúng
+                      {question.type === "multiple_select"
+                        ? "Lựa chọn · đánh dấu tất cả đáp án đúng"
+                        : "Lựa chọn · bấm dấu tròn để chọn đáp án đúng"}
                     </p>
                     <div className="space-y-2">
-                      {question.options.map((option, optionIndex) => (
-                        <div
-                          key={option.id}
-                          className="flex items-center gap-2"
-                        >
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateQuestion(question.id, (current) =>
-                                current.type === "multiple_choice"
-                                  ? { ...current, correctOptionId: option.id }
-                                  : current,
-                              )
-                            }
-                            aria-label={`Chọn lựa chọn ${optionIndex + 1} là đáp án đúng`}
-                            aria-pressed={option.id === question.correctOptionId}
-                            className={`grid size-10 shrink-0 place-items-center rounded-full border-2 font-black ${
-                              option.id === question.correctOptionId
-                                ? "border-ok bg-ok-soft text-ok"
-                                : "border-ink/15 text-ink/45"
-                            }`}
+                      {question.options.map((option, optionIndex) => {
+                        const correct =
+                          question.type === "multiple_choice"
+                            ? option.id === question.correctOptionId
+                            : question.correctOptionIds.includes(option.id);
+                        return (
+                          <div
+                            key={option.id}
+                            className="flex items-center gap-2"
                           >
-                            {option.id === question.correctOptionId ? (
-                              <Check size={16} strokeWidth={3} />
-                            ) : (
-                              String.fromCharCode(65 + optionIndex)
-                            )}
-                          </button>
-                          <input
-                            value={option.label}
-                            aria-label={`Lựa chọn ${optionIndex + 1}`}
-                            onChange={(event) =>
-                              updateQuestion(question.id, (current) =>
-                                current.type === "multiple_choice"
-                                  ? {
-                                      ...current,
-                                      options: current.options.map((item) =>
-                                        item.id === option.id
-                                          ? { ...item, label: event.target.value }
-                                          : item,
-                                      ),
-                                    }
-                                  : current,
-                              )
-                            }
-                            className="h-11 min-w-0 flex-1 rounded-xl border border-ink/12 bg-sheet px-3 text-[14px] font-bold outline-none focus:border-ink"
-                          />
-                          {question.options.length > 2 ? (
                             <button
                               type="button"
                               onClick={() =>
                                 updateQuestion(question.id, (current) => {
-                                  if (current.type !== "multiple_choice") {
-                                    return current;
+                                  if (current.type === "multiple_choice") {
+                                    return {
+                                      ...current,
+                                      correctOptionId: option.id,
+                                    };
                                   }
-                                  const options = current.options.filter(
-                                    (item) => item.id !== option.id,
-                                  );
-                                  return {
-                                    ...current,
-                                    options,
-                                    correctOptionId:
-                                      current.correctOptionId === option.id
-                                        ? (options[0]?.id ?? "")
-                                        : current.correctOptionId,
-                                  };
+                                  if (current.type === "multiple_select") {
+                                    const selected =
+                                      current.correctOptionIds.includes(
+                                        option.id,
+                                      );
+                                    return {
+                                      ...current,
+                                      correctOptionIds: selected
+                                        ? current.correctOptionIds.filter(
+                                            (id) => id !== option.id,
+                                          )
+                                        : [
+                                            ...current.correctOptionIds,
+                                            option.id,
+                                          ],
+                                    };
+                                  }
+                                  return current;
                                 })
                               }
-                              aria-label={`Xóa lựa chọn ${optionIndex + 1}`}
-                              className="grid size-9 shrink-0 place-items-center rounded-lg text-ink/40 hover:bg-[#fdeeef] hover:text-err"
+                              aria-label={`Chọn lựa chọn ${optionIndex + 1} là đáp án đúng`}
+                              aria-pressed={correct}
+                              className={`grid size-10 shrink-0 place-items-center rounded-full border-2 font-black ${
+                                correct
+                                  ? "border-ok bg-ok-soft text-ok"
+                                  : "border-ink/15 text-ink/45"
+                              }`}
                             >
-                              <Trash2 size={15} />
+                              {correct ? (
+                                <Check size={16} strokeWidth={3} />
+                              ) : (
+                                String.fromCharCode(65 + optionIndex)
+                              )}
                             </button>
-                          ) : null}
-                        </div>
-                      ))}
+                            <input
+                              value={option.label}
+                              aria-label={`Lựa chọn ${optionIndex + 1}`}
+                              onChange={(event) =>
+                                updateQuestion(question.id, (current) =>
+                                  current.type === "multiple_choice" ||
+                                  current.type === "multiple_select"
+                                    ? {
+                                        ...current,
+                                        options: current.options.map((item) =>
+                                          item.id === option.id
+                                            ? {
+                                                ...item,
+                                                label: event.target.value,
+                                              }
+                                            : item,
+                                        ),
+                                      }
+                                    : current,
+                                )
+                              }
+                              className="h-11 min-w-0 flex-1 rounded-xl border border-ink/12 bg-sheet px-3 text-[14px] font-bold outline-none focus:border-ink"
+                            />
+                            {question.options.length > 2 ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateQuestion(question.id, (current) => {
+                                    if (
+                                      current.type !== "multiple_choice" &&
+                                      current.type !== "multiple_select"
+                                    ) {
+                                      return current;
+                                    }
+                                    const options = current.options.filter(
+                                      (item) => item.id !== option.id,
+                                    );
+                                    if (current.type === "multiple_choice") {
+                                      return {
+                                        ...current,
+                                        options,
+                                        correctOptionId:
+                                          current.correctOptionId === option.id
+                                            ? (options[0]?.id ?? "")
+                                            : current.correctOptionId,
+                                      };
+                                    }
+                                    const correctOptionIds =
+                                      current.correctOptionIds.filter(
+                                        (id) => id !== option.id,
+                                      );
+                                    return {
+                                      ...current,
+                                      options,
+                                      correctOptionIds:
+                                        correctOptionIds.length > 0
+                                          ? correctOptionIds
+                                          : options[0]
+                                            ? [options[0].id]
+                                            : [],
+                                    };
+                                  })
+                                }
+                                aria-label={`Xóa lựa chọn ${optionIndex + 1}`}
+                                className="grid size-9 shrink-0 place-items-center rounded-lg text-ink/40 hover:bg-[#fdeeef] hover:text-err"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            ) : null}
+                          </div>
+                        );
+                      })}
                     </div>
                     {question.options.length < 4 ? (
                       <Button
@@ -664,7 +762,8 @@ function QuizManagementContent() {
                         className="mt-2"
                         onClick={() =>
                           updateQuestion(question.id, (current) =>
-                            current.type === "multiple_choice"
+                            current.type === "multiple_choice" ||
+                            current.type === "multiple_select"
                               ? {
                                   ...current,
                                   options: [

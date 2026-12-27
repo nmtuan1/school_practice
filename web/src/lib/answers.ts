@@ -4,9 +4,33 @@ export function normaliseAnswer(value: string) {
   return value.trim().toLowerCase();
 }
 
+export function parseMultipleSelectAnswer(
+  answer: AnswerValue | null,
+): string[] {
+  if (typeof answer !== "string") return [];
+  try {
+    const selected: unknown = JSON.parse(answer);
+    return Array.isArray(selected) &&
+      selected.every((optionId) => typeof optionId === "string")
+      ? selected
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 export function isCorrect(question: Question, answer: AnswerValue): boolean {
   if (question.type === "multiple_choice")
     return answer === question.correctOptionId;
+  if (question.type === "multiple_select") {
+    const selected = parseMultipleSelectAnswer(answer);
+    const selectedIds = new Set(selected);
+    return (
+      selected.length === question.correctOptionIds.length &&
+      selectedIds.size === selected.length &&
+      question.correctOptionIds.every((optionId) => selectedIds.has(optionId))
+    );
+  }
   if (question.type === "true_false") return answer === question.correct;
   if (question.type === "matching") {
     const matches = parseMatchingAnswer(answer);
@@ -48,6 +72,15 @@ export function answerLabel(
   if (question.type === "multiple_choice") {
     return question.options.find((o) => o.id === answer)?.label ?? String(answer);
   }
+  if (question.type === "multiple_select") {
+    const selectedIds = new Set(parseMultipleSelectAnswer(answer));
+    return (
+      question.options
+        .filter((option) => selectedIds.has(option.id))
+        .map((option) => option.label)
+        .join(", ") || "Chưa chọn"
+    );
+  }
   if (question.type === "true_false") return answer ? "Đúng" : "Sai";
   if (question.type === "matching") {
     return question.pairs
@@ -64,6 +97,14 @@ export function answerForSubmission(
   if (question.type === "matching") {
     return JSON.stringify(parseMatchingAnswer(answer));
   }
+  if (question.type === "multiple_select") {
+    const selectedIds = new Set(parseMultipleSelectAnswer(answer));
+    return JSON.stringify(
+      question.options
+        .filter((option) => selectedIds.has(option.id))
+        .map((option) => option.id),
+    );
+  }
   return answerLabel(question, answer);
 }
 
@@ -71,7 +112,17 @@ export function storedAnswerLabel(
   question: Question,
   answer: string | undefined,
 ): string {
-  if (question.type !== "matching" || !answer) return answer ?? "—";
+  if (!answer) return "—";
+  if (question.type === "multiple_select") {
+    const selectedIds = new Set(parseMultipleSelectAnswer(answer));
+    return (
+      question.options
+        .filter((option) => selectedIds.has(option.id))
+        .map((option) => option.label)
+        .join(", ") || answer
+    );
+  }
+  if (question.type !== "matching") return answer;
   const matches = parseMatchingAnswer(answer);
   return question.pairs
     .map((pair) => `${pair.left} → ${matches[pair.left] ?? "Chưa ghép"}`)
@@ -83,6 +134,13 @@ export function correctLabel(question: Question): string {
     return (
       question.options.find((o) => o.id === question.correctOptionId)?.label ?? "—"
     );
+  }
+  if (question.type === "multiple_select") {
+    const correctOptionIds = new Set(question.correctOptionIds);
+    return question.options
+      .filter((option) => correctOptionIds.has(option.id))
+      .map((option) => option.label)
+      .join(", ");
   }
   if (question.type === "true_false") return question.correct ? "Đúng" : "Sai";
   if (question.type === "matching") {

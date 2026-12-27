@@ -175,23 +175,34 @@ export function SelectInput({
   onChange,
   options,
   helper,
+  inline = false,
 }: {
   label: string;
   value: string | number;
   onChange: (value: string) => void;
   options: { value: string | number; label: string }[];
   helper?: string;
+  inline?: boolean;
 }) {
   const id = useId();
   return (
-    <div>
-      <Label htmlFor={id}>{label}</Label>
-      <div className="relative">
+    <div className={inline ? "flex min-w-0 items-center gap-2" : ""}>
+      {inline ? (
+        <label
+          htmlFor={id}
+          className="shrink-0 text-[13px] font-extrabold text-ink"
+        >
+          {label}
+        </label>
+      ) : (
+        <Label htmlFor={id}>{label}</Label>
+      )}
+      <div className={`relative ${inline ? "min-w-0 flex-1" : ""}`}>
         <select
           id={id}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className={`${CONTROL} h-14 cursor-pointer appearance-none pr-11`}
+          className={`${CONTROL} ${inline ? "h-12" : "h-14"} cursor-pointer appearance-none pr-11`}
         >
           {options.map((o) => (
             <option key={o.value} value={o.value}>

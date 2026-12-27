@@ -29,6 +29,13 @@ function databaseQuestion(question: Question) {
         )?.label ?? "",
     };
   }
+  if (question.type === "multiple_select") {
+    return {
+      ...common,
+      options: question.options,
+      correctOptionIds: question.correctOptionIds,
+    };
+  }
   if (question.type === "true_false") {
     return { ...common, correctAnswer: question.correct };
   }

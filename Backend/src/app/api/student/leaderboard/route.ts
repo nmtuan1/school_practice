@@ -4,6 +4,7 @@ import {
   errorResponse,
 } from "@/lib/server/auth";
 import {
+  buildWeeklyStudentLeaderboards,
   buildStudentLeaderboards,
   type LeaderboardAttemptRow,
   type LeaderboardStudentRow,
@@ -61,7 +62,9 @@ async function loadAttempts(
   while (true) {
     const { data, error } = await db
       .from("quiz_attempts")
-      .select("user_id, quiz_id, score, total_questions, duration_seconds")
+      .select(
+        "user_id, quiz_id, score, total_questions, stars_earned, duration_seconds, completed_at",
+      )
       .in("user_id", studentIds)
       .order("id")
       .range(offset, offset + PAGE_SIZE - 1);
@@ -74,10 +77,12 @@ async function loadAttempts(
         quiz_id: String(row.quiz_id),
         score: Number(row.score),
         total_questions: Number(row.total_questions),
+        stars_earned: Number(row.stars_earned),
         duration_seconds:
           row.duration_seconds === null
             ? null
             : Number(row.duration_seconds),
+        completed_at: String(row.completed_at),
       })),
     );
     offset += rows.length;
@@ -115,6 +120,7 @@ export async function GET(request: Request) {
 
     return Response.json({
       leaderboards: buildStudentLeaderboards(classmates, attempts),
+      weeklyLeaderboards: buildWeeklyStudentLeaderboards(classmates, attempts),
     });
   } catch (error) {
     return errorResponse(error);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildWeeklyStudentLeaderboards,
   buildStudentLeaderboards,
   type LeaderboardAttemptRow,
   type LeaderboardStudentRow,
@@ -13,12 +14,12 @@ const students: LeaderboardStudentRow[] = [
 ];
 
 const attempts: LeaderboardAttemptRow[] = [
-  { user_id: "a", quiz_id: "quiz-1", score: 4, total_questions: 5, duration_seconds: 60 },
-  { user_id: "a", quiz_id: "quiz-1", score: 5, total_questions: 5, duration_seconds: 60 },
-  { user_id: "a", quiz_id: "quiz-2", score: 0, total_questions: 2, duration_seconds: 60 },
-  { user_id: "b", quiz_id: "quiz-1", score: 3, total_questions: 4, duration_seconds: 60 },
-  { user_id: "c", quiz_id: "quiz-2", score: 9, total_questions: 10, duration_seconds: 60 },
-  { user_id: "d", quiz_id: "quiz-3", score: 1, total_questions: 2, duration_seconds: 60 },
+  { user_id: "a", quiz_id: "quiz-1", score: 4, total_questions: 5, stars_earned: 1, duration_seconds: 60, completed_at: "2026-12-21T00:00:00Z" },
+  { user_id: "a", quiz_id: "quiz-1", score: 5, total_questions: 5, stars_earned: 1, duration_seconds: 60, completed_at: "2026-12-21T00:00:00Z" },
+  { user_id: "a", quiz_id: "quiz-2", score: 0, total_questions: 2, stars_earned: 0, duration_seconds: 60, completed_at: "2026-12-21T00:00:00Z" },
+  { user_id: "b", quiz_id: "quiz-1", score: 3, total_questions: 4, stars_earned: 1, duration_seconds: 60, completed_at: "2026-12-21T00:00:00Z" },
+  { user_id: "c", quiz_id: "quiz-2", score: 9, total_questions: 10, stars_earned: 2, duration_seconds: 60, completed_at: "2026-12-21T00:00:00Z" },
+  { user_id: "d", quiz_id: "quiz-3", score: 1, total_questions: 2, stars_earned: 0, duration_seconds: 60, completed_at: "2026-12-21T00:00:00Z" },
 ];
 
 describe("buildStudentLeaderboards", () => {
@@ -62,9 +63,33 @@ describe("buildStudentLeaderboards", () => {
         { id: "b", full_name: "An", avatar_icon: "🦊", total_stars: 1 },
       ],
       [
-        { user_id: "a", quiz_id: "quiz-a", score: 895, total_questions: 1000, duration_seconds: 0 },
-        { user_id: "a", quiz_id: "quiz-b", score: 179, total_questions: 200, duration_seconds: 0 },
-        { user_id: "b", quiz_id: "quiz-b", score: 896, total_questions: 1000, duration_seconds: 0 },
+        {
+          user_id: "a",
+          quiz_id: "quiz-a",
+          score: 895,
+          total_questions: 1000,
+          stars_earned: 1,
+          duration_seconds: 0,
+          completed_at: "2026-12-21T00:00:00Z",
+        },
+        {
+          user_id: "a",
+          quiz_id: "quiz-b",
+          score: 179,
+          total_questions: 200,
+          stars_earned: 1,
+          duration_seconds: 0,
+          completed_at: "2026-12-21T00:00:00Z",
+        },
+        {
+          user_id: "b",
+          quiz_id: "quiz-b",
+          score: 896,
+          total_questions: 1000,
+          stars_earned: 1,
+          duration_seconds: 0,
+          completed_at: "2026-12-21T00:00:00Z",
+        },
       ],
     );
 
@@ -72,5 +97,98 @@ describe("buildStudentLeaderboards", () => {
       { id: "a", fullName: "Bình", avatarIcon: "🐼", value: 90, stars: 1, completedQuizzes: 2, attemptsCount: 2, accuracyPct: 90, studySeconds: 0 },
       { id: "b", fullName: "An", avatarIcon: "🦊", value: 90, stars: 1, completedQuizzes: 1, attemptsCount: 1, accuracyPct: 90, studySeconds: 0 },
     ]);
+  });
+
+  it("ranks only Monday-through-Sunday attempts in Vietnam time", () => {
+    const weekly = buildWeeklyStudentLeaderboards(
+      students,
+      [
+        {
+          user_id: "a",
+          quiz_id: "quiz-1",
+          score: 2,
+          total_questions: 4,
+          stars_earned: 1,
+          duration_seconds: 60,
+          completed_at: "2026-12-20T17:00:00Z",
+        },
+        {
+          user_id: "a",
+          quiz_id: "quiz-1",
+          score: 3,
+          total_questions: 4,
+          stars_earned: 2,
+          duration_seconds: 60,
+          completed_at: "2026-12-27T16:59:59Z",
+        },
+        {
+          user_id: "a",
+          quiz_id: "quiz-2",
+          score: 4,
+          total_questions: 4,
+          stars_earned: 3,
+          duration_seconds: 60,
+          completed_at: "2026-12-27T17:00:00Z",
+        },
+        {
+          user_id: "b",
+          quiz_id: "quiz-2",
+          score: 8,
+          total_questions: 10,
+          stars_earned: 2,
+          duration_seconds: 60,
+          completed_at: "2026-12-27T10:00:00Z",
+        },
+        {
+          user_id: "c",
+          quiz_id: "quiz-3",
+          score: 3,
+          total_questions: 3,
+          stars_earned: 3,
+          duration_seconds: 60,
+          completed_at: "2026-12-22T10:00:00Z",
+        },
+      ],
+      new Date("2026-12-27T16:59:59Z"),
+    );
+
+    expect(weekly).toMatchObject({
+      weekNumber: 52,
+      weekYear: 2026,
+      startDate: "2026-12-21",
+      endDate: "2026-12-27",
+    });
+    expect(weekly.leaderboards.stars.map(({ id, value }) => [id, value])).toEqual([
+      ["a", 3],
+      ["c", 3],
+      ["b", 2],
+    ]);
+    expect(
+      weekly.leaderboards.completedQuizzes.map(({ id, value }) => [id, value]),
+    ).toEqual([
+      ["a", 1],
+      ["b", 1],
+      ["c", 1],
+    ]);
+    expect(weekly.leaderboards.accuracy.map(({ id, value }) => [id, value])).toEqual([
+      ["c", 100],
+      ["b", 80],
+      ["a", 63],
+    ]);
+  });
+
+  it("uses ISO week numbering when the current week crosses a year boundary", () => {
+    expect(
+      buildWeeklyStudentLeaderboards(
+        [],
+        [],
+        new Date("2027-01-01T12:00:00Z"),
+      ),
+    ).toMatchObject({
+      weekNumber: 53,
+      weekYear: 2026,
+      startDate: "2026-12-28",
+      endDate: "2027-01-03",
+    });
   });
 });

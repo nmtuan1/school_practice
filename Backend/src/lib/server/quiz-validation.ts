@@ -30,7 +30,21 @@ export function validateQuizQuestions(value: unknown): Question[] {
           (question.options.length < 2 ||
             question.options.some((option) => !option.label.trim()) ||
             new Set(question.options.map((option) => option.id)).size !==
-              question.options.length)),
+              question.options.length)) ||
+        (question.type === "multiple_select" &&
+          (question.options.length < 2 ||
+            question.options.some(
+              (option) => !option.id.trim() || !option.label.trim(),
+            ) ||
+            new Set(question.options.map((option) => option.id)).size !==
+              question.options.length ||
+            question.correctOptionIds.length === 0 ||
+            new Set(question.correctOptionIds).size !==
+              question.correctOptionIds.length ||
+            question.correctOptionIds.some(
+              (optionId) =>
+                !question.options.some((option) => option.id === optionId),
+            ))),
     ) ||
     new Set(questionIds).size !== questionIds.length
   ) {

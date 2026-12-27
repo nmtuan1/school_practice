@@ -31,6 +31,7 @@ import {
   correctLabel,
   isCorrect,
   parseMatchingAnswer,
+  parseMultipleSelectAnswer,
 } from "@/lib/answers";
 import { isStaffRole, type AnswerValue, type Question, type SpeechLang } from "@/lib/types";
 import { buildWeakReviewQuestions } from "@/lib/weak-review";
@@ -113,7 +114,8 @@ function isStringArrayRecord(
 
 function isValidOptionOrder(question: Question, order: string[] | undefined) {
   return (
-    question.type === "multiple_choice" &&
+    (question.type === "multiple_choice" ||
+      question.type === "multiple_select") &&
     order !== undefined &&
     order.length === question.options.length &&
     new Set(order).size === order.length &&
@@ -128,7 +130,12 @@ function createOptionOrders(
   questionKeys: string[] = questions.map((question) => question.id),
 ): Record<string, string[]> {
   return questions.reduce<Record<string, string[]>>((orders, question, index) => {
-    if (question.type !== "multiple_choice") return orders;
+    if (
+      question.type !== "multiple_choice" &&
+      question.type !== "multiple_select"
+    ) {
+      return orders;
+    }
 
     const questionKey = questionKeys[index] ?? question.id;
     const optionIds = question.options.map((option) => option.id);
@@ -138,7 +145,10 @@ function createOptionOrders(
         const j = Math.floor(Math.random() * (i + 1));
         [optionIds[i], optionIds[j]] = [optionIds[j], optionIds[i]];
       }
-      if (isValidOptionOrder(question, previousOrder)) {
+      if (
+        question.type === "multiple_choice" &&
+        isValidOptionOrder(question, previousOrder)
+      ) {
         const previousCorrectIndex = previousOrder.indexOf(
           question.correctOptionId,
         );
@@ -185,7 +195,10 @@ function mergeOptionOrders(
 }
 
 function orderedOptions(question: Question, order: string[] | undefined) {
-  if (question.type !== "multiple_choice") {
+  if (
+    question.type !== "multiple_choice" &&
+    question.type !== "multiple_select"
+  ) {
     return [];
   }
   if (!order || !isValidOptionOrder(question, order)) {
@@ -311,6 +324,7 @@ function QuizContent() {
             subject: "English",
             listenQuestion: "Listen to the question",
             chooseAnswer: "Choose an answer",
+            chooseMultipleAnswers: "Select all correct answers",
             chooseTrueFalse: "Choose True or False",
             true: "True",
             false: "False",
@@ -370,6 +384,7 @@ function QuizContent() {
             subject: subject?.name ?? "Môn học",
             listenQuestion: "Nghe đọc câu hỏi",
             chooseAnswer: "Chọn đáp án",
+            chooseMultipleAnswers: "Chọn tất cả đáp án đúng",
             chooseTrueFalse: "Chọn Đúng hoặc Sai",
             true: "Đúng",
             false: "Sai",
@@ -1011,8 +1026,17 @@ function QuizContent() {
   const matchingComplete =
     question.type !== "matching" ||
     question.pairs.every((pair) => matchingSelection[pair.left] !== undefined);
+  const multipleSelectComplete =
+    question.type !== "multiple_select" ||
+    parseMultipleSelectAnswer(draft).length > 0;
+  const selectedMultipleOptionIds = new Set(
+    parseMultipleSelectAnswer(draft),
+  );
   const canCheck =
-    draft !== null && phase === "answering" && matchingComplete;
+    draft !== null &&
+    phase === "answering" &&
+    matchingComplete &&
+    multipleSelectComplete;
 
   const check = () => {
     if (draft === null) return;
@@ -1206,6 +1230,86 @@ function QuizContent() {
                 );
               })}
             </div>
+          ) : null}
+
+          {question.type === "multiple_select" ? (
+            <fieldset className="mt-3 grid shrink-0 grid-cols-1 gap-2 md:grid-cols-2 md:gap-3">
+              <legend className="sr-only">{copy.chooseMultipleAnswers}</legend>
+              {displayedOptions.map((option, i) => {
+                const selected = selectedMultipleOptionIds.has(option.id);
+                const correct = question.correctOptionIds.includes(option.id);
+                const showWrongPick =
+                  phase === "wrong" && selected && !correct;
+                const showRightPick =
+                  (phase === "correct" || revealed) && correct;
+                return (
+                  <label key={option.id} className="block cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      disabled={phase !== "answering"}
+                      onChange={() => {
+                        const nextSelectedIds = new Set(
+                          parseMultipleSelectAnswer(draft),
+                        );
+                        if (nextSelectedIds.has(option.id)) {
+                          nextSelectedIds.delete(option.id);
+                        } else {
+                          nextSelectedIds.add(option.id);
+                        }
+                        setDraft(
+                          JSON.stringify(
+                            question.options
+                              .filter((item) => nextSelectedIds.has(item.id))
+                              .map((item) => item.id),
+                          ),
+                        );
+                      }}
+                      className="peer sr-only"
+                    />
+                    <span
+                      className={`flex min-h-[3.5rem] items-center gap-3 rounded-2xl border-[1.8px] bg-white px-3 text-left text-[18px] font-extrabold transition-[box-shadow,border-color] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink md:min-h-[5rem] md:px-4 md:text-[22px] ${
+                        showRightPick
+                          ? "border-ok shadow-[inset_0_0_0_3px_rgba(20,170,153,0.16),0_3px_0_var(--color-ok)]"
+                          : showWrongPick
+                            ? "border-err shadow-[inset_0_0_0_3px_rgba(234,52,73,0.12),0_3px_0_var(--color-err)]"
+                            : selected
+                              ? "border-[2.5px] border-ink shadow-[inset_0_0_0_3px_rgba(59,130,246,0.16),0_4px_0_var(--color-ink)]"
+                              : "border-ink/12 shadow-[0_3px_0_rgba(1,22,39,0.07)] hover:border-ink/28"
+                      }`}
+                    >
+                      <span
+                        className={`grid size-[30px] shrink-0 place-items-center rounded-[9px] border-[1.8px] text-[15px] font-bold transition-colors ${
+                          selected || showRightPick
+                            ? "border-ink bg-ink text-[#FDFFFC]"
+                            : "border-ink/12 text-ink/70"
+                        }`}
+                        aria-hidden
+                      >
+                        {OPTION_LETTERS[i]}
+                      </span>
+                      <span className="flex-1">{option.label}</span>
+                      {showRightPick ? (
+                        <Check
+                          size={20}
+                          strokeWidth={3}
+                          className="text-ok"
+                          aria-hidden
+                        />
+                      ) : null}
+                      {showWrongPick ? (
+                        <X
+                          size={20}
+                          strokeWidth={3}
+                          className="text-err"
+                          aria-hidden
+                        />
+                      ) : null}
+                    </span>
+                  </label>
+                );
+              })}
+            </fieldset>
           ) : null}
 
           {question.type === "true_false" ? (

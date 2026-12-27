@@ -90,10 +90,14 @@ export function QuestionPreview({
         </p>
       ) : null}
 
-      {question?.type === "multiple_choice" ? (
+      {question?.type === "multiple_choice" ||
+      question?.type === "multiple_select" ? (
         <div className="mt-2.5 grid grid-cols-2 gap-1.5">
           {question.options.map((option, i) => {
-            const correct = option.id === question.correctOptionId;
+            const correct =
+              question.type === "multiple_choice"
+                ? option.id === question.correctOptionId
+                : question.correctOptionIds.includes(option.id);
             return (
               <span
                 key={option.id}

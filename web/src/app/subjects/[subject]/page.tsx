@@ -346,7 +346,7 @@ function SubjectContent() {
                 <div className="flex gap-2 md:shrink-0">
                   <Link href={`/quiz/${quiz.id}`} className="flex-1 md:flex-none">
                     <Button
-                      variant={i === 0 ? "ink" : "ghost"}
+                      variant={done ? "navy" : "ghost"}
                       size="sm"
                       className="w-full md:h-[52px] md:px-5 md:text-[15.5px]"
                     >

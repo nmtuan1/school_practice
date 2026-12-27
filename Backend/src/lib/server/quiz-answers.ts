@@ -31,6 +31,26 @@ export function isCorrectQuizAnswer(
     );
     return option?.id === question.correctOptionId;
   }
+  if (question.type === "multiple_select") {
+    let selectedOptionIds: unknown;
+    try {
+      selectedOptionIds = JSON.parse(answer);
+    } catch {
+      return false;
+    }
+    if (
+      !Array.isArray(selectedOptionIds) ||
+      !selectedOptionIds.every((optionId) => typeof optionId === "string") ||
+      new Set(selectedOptionIds).size !== selectedOptionIds.length
+    ) {
+      return false;
+    }
+    const selected = new Set(selectedOptionIds);
+    return (
+      selected.size === question.correctOptionIds.length &&
+      question.correctOptionIds.every((optionId) => selected.has(optionId))
+    );
+  }
   if (question.type === "true_false") {
     const normalised = answer.trim().toLowerCase();
     return question.correct

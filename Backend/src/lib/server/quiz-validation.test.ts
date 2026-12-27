@@ -48,4 +48,22 @@ describe("quiz question validation", () => {
     ).toThrow(/Danh sách câu hỏi/);
     expect(() => validateQuizQuestions([])).toThrow(/từ 1 đến 50/);
   });
+
+  it("accepts multi-select questions only with valid correct options", () => {
+    const multiSelectQuestion = {
+      ...validQuestion,
+      type: "multiple_select",
+      correctOptionIds: ["option-a", "option-b"],
+    };
+    expect(validateQuizQuestions([multiSelectQuestion])).toHaveLength(1);
+
+    expect(() =>
+      validateQuizQuestions([{ ...multiSelectQuestion, correctOptionIds: [] }]),
+    ).toThrow(/Danh sách câu hỏi/);
+    expect(() =>
+      validateQuizQuestions([
+        { ...multiSelectQuestion, correctOptionIds: ["missing-option"] },
+      ]),
+    ).toThrow(/Danh sách câu hỏi/);
+  });
 });

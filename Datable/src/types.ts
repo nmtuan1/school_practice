@@ -28,6 +28,7 @@ export type SubjectId = (typeof SUBJECT_CODES)[number];
 
 export type QuestionType =
   | "multiple_choice"
+  | "multiple_select"
   | "true_false"
   | "fill_blank"
   | "matching";
@@ -59,6 +60,12 @@ export interface MultipleChoiceQuestion extends QuestionBase {
   correctOptionId: string;
 }
 
+export interface MultipleSelectQuestion extends QuestionBase {
+  type: "multiple_select";
+  options: { id: string; label: string }[];
+  correctOptionIds: string[];
+}
+
 export interface TrueFalseQuestion extends QuestionBase {
   type: "true_false";
   correct: boolean;
@@ -85,6 +92,7 @@ export interface MatchingQuestion extends QuestionBase {
 
 export type Question =
   | MultipleChoiceQuestion
+  | MultipleSelectQuestion
   | TrueFalseQuestion
   | FillBlankQuestion
   | MatchingQuestion;

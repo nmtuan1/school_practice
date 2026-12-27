@@ -1,10 +1,11 @@
 import type { ButtonHTMLAttributes } from "react";
 
-type Variant = "ink" | "ghost" | "star" | "quiet" | "success";
+type Variant = "ink" | "navy" | "ghost" | "star" | "quiet" | "success";
 type Size = "lg" | "md" | "sm";
 
 const VARIANTS: Record<Variant, string> = {
   ink: "bg-ink text-[#FDFFFC] shadow-[0_5px_0_#000A12] hover:bg-[#041E33] active:translate-y-1 active:shadow-[0_1px_0_#000A12]",
+  navy: "bg-[#234a6b] text-white shadow-[0_5px_0_#18364f] hover:bg-[#2d5a7e] active:translate-y-1 active:shadow-[0_1px_0_#18364f]",
   ghost:
     "bg-white text-ink border border-ink/12 shadow-[0_3px_0_rgba(1,22,39,0.07)] hover:border-ink/25 active:translate-y-0.5 active:shadow-[0_1px_0_rgba(1,22,39,0.07)]",
   star: "bg-star text-ink shadow-[0_5px_0_var(--color-star-edge)] hover:brightness-[1.03] active:translate-y-1 active:shadow-[0_1px_0_var(--color-star-edge)]",

@@ -23,6 +23,14 @@ export interface StudentLeaderboards {
   accuracy: StudentLeaderboardEntry[];
 }
 
+export interface WeeklyStudentLeaderboards {
+  weekNumber: number;
+  weekYear: number;
+  startDate: string;
+  endDate: string;
+  leaderboards: StudentLeaderboards;
+}
+
 export interface ClassRank {
   rank: number;
   classSize: number;
