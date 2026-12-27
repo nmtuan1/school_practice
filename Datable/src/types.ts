@@ -6,12 +6,23 @@
 export const SUBJECT_CODES = [
   "toan",
   "tieng-viet",
+  "van-hoc",
   "tieng-anh",
+  "am-nhac",
+  "my-thuat",
+  "dao-duc",
+  "gdcd",
   "ai-digital",
   "lich-su",
   "dia-li",
   "vat-li",
   "hoa-hoc",
+  "sinh-hoc",
+  "cong-nghe",
+  "ky-thuat",
+  "giao-duc-the-chat",
+  "hoat-dong-trai-nghiem",
+  "kien-thuc-chung",
 ] as const;
 export type SubjectId = (typeof SUBJECT_CODES)[number];
 

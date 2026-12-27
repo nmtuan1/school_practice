@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BellRing,
+  ChevronLeft,
   ChevronRight,
   Clock,
   Flag,
@@ -117,6 +118,28 @@ function SubjectPreview({ subject }: { subject: SubjectMeta }) {
           </span>
         </>
       );
+    case "kien-thuc-chung":
+      return (
+        <>
+          <span className="text-[26px]" aria-hidden>
+            🌍
+          </span>
+          <span className="truncate text-[12.5px] font-bold text-ink/70">
+            Khám phá thế giới quanh em
+          </span>
+        </>
+      );
+    default:
+      return (
+        <>
+          <span className="text-[26px]" aria-hidden>
+            {subject.emoji}
+          </span>
+          <span className="truncate text-[12.5px] font-bold text-ink/70">
+            {subject.name}
+          </span>
+        </>
+      );
   }
 }
 
@@ -139,6 +162,9 @@ function DashboardContent() {
     selectStaffGrade,
   } = useApp();
   const { showToast } = useToast();
+  const gradeScrollerRef = useRef<HTMLDivElement>(null);
+  const [canScrollGradesLeft, setCanScrollGradesLeft] = useState(false);
+  const [canScrollGradesRight, setCanScrollGradesRight] = useState(true);
   const [selectedStudentId, setSelectedStudentId] = useState("");
   const [staffClassSectionId, setStaffClassSectionId] = useState<
     string | null
@@ -148,6 +174,42 @@ function DashboardContent() {
   const [studentViewLoading, setStudentViewLoading] = useState(false);
   const [studentViewError, setStudentViewError] = useState<string | null>(null);
   const isStaff = isStaffRole(currentUser?.role);
+
+  useEffect(() => {
+    const scroller = gradeScrollerRef.current;
+    if (!scroller) return;
+
+    const updateScrollControls = () => {
+      setCanScrollGradesLeft(scroller.scrollLeft > 1);
+      setCanScrollGradesRight(
+        scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1,
+      );
+    };
+
+    updateScrollControls();
+    scroller.addEventListener("scroll", updateScrollControls, {
+      passive: true,
+    });
+    const resizeObserver = new ResizeObserver(updateScrollControls);
+    resizeObserver.observe(scroller);
+
+    return () => {
+      scroller.removeEventListener("scroll", updateScrollControls);
+      resizeObserver.disconnect();
+    };
+  }, []);
+
+  const scrollGrades = (direction: -1 | 1) => {
+    const scroller = gradeScrollerRef.current;
+    if (!scroller) return;
+
+    scroller.scrollBy({
+      left: scroller.clientWidth * 0.75 * direction,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+    });
+  };
 
   const loadStudentDetails = useCallback(async (studentId: string) => {
     setStudentViewLoading(true);
@@ -285,7 +347,7 @@ function DashboardContent() {
   const viewUserId = selectedStudent?.id ?? currentUser?.id;
   const viewGrade =
     selectedStudent?.grade ??
-    (isStaff ? staffSelectedGrade : currentUser?.grade ?? 1);
+    staffSelectedGrade;
   const viewAttempts = useMemo<QuizAttempt[]>(
     () =>
       selectedStudent
@@ -530,11 +592,24 @@ function DashboardContent() {
         }
       />
 
-      <div className="flex items-center gap-2.5 rounded-[20px] bg-sheet px-3.5 py-3 md:gap-5 md:px-5 md:py-3.5">
+      <div className="flex items-center gap-2 rounded-[20px] bg-sheet px-3.5 py-3 md:gap-5 md:px-5 md:py-3.5">
         <span className="shrink-0 text-[12.5px] font-extrabold text-ink/55">
           Các khối lớp
         </span>
-        <div className="flex min-w-0 flex-1 gap-2 overflow-x-scroll pb-3">
+        <button
+          type="button"
+          onClick={() => scrollGrades(-1)}
+          disabled={!canScrollGradesLeft}
+          aria-label="Cuộn danh sách khối lớp sang trái"
+          className="grid size-9 shrink-0 place-items-center rounded-lg border border-ink/10 bg-white text-ink transition-colors hover:bg-ink/5 disabled:cursor-default disabled:opacity-35"
+        >
+          <ChevronLeft size={18} strokeWidth={2.5} aria-hidden />
+        </button>
+        <div
+          ref={gradeScrollerRef}
+          className="flex min-w-0 flex-1 gap-2 overflow-x-scroll pb-3"
+          aria-label="Chọn khối lớp"
+        >
           {ALL_GRADES.map((grade) => {
             const isCurrentGrade = grade === currentGrade;
             const content = (
@@ -542,12 +617,16 @@ function DashboardContent() {
                 Lớp {grade}
                 {isCurrentGrade ? (
                   <span className="text-[10px] text-ink/75">
-                    {isStaff ? "Đang xem" : "Khối của bạn"}
+                    {isStaff
+                      ? "Đang xem"
+                      : grade === currentUser?.grade
+                        ? "Khối của bạn"
+                        : "Làm thử"}
                   </span>
                 ) : null}
               </>
             );
-            return isStaff ? (
+            return isStaff || currentUser?.role === "student" ? (
               <button
                 key={grade}
                 type="button"
@@ -577,6 +656,15 @@ function DashboardContent() {
             );
           })}
         </div>
+        <button
+          type="button"
+          onClick={() => scrollGrades(1)}
+          disabled={!canScrollGradesRight}
+          aria-label="Cuộn danh sách khối lớp sang phải"
+          className="grid size-9 shrink-0 place-items-center rounded-lg border border-ink/10 bg-white text-ink transition-colors hover:bg-ink/5 disabled:cursor-default disabled:opacity-35"
+        >
+          <ChevronRight size={18} strokeWidth={2.5} aria-hidden />
+        </button>
       </div>
 
       {hasStaffComment(overallComments) || isStaffRole(currentUser?.role) ? (

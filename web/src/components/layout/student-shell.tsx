@@ -71,7 +71,11 @@ export function StudentShell({
                 {contextYearCode ? `Niên khóa ${contextYearCode} · ` : ""}
                 {isStaffRole(viewer?.role)
                   ? `Khối ${staffSelectedGrade}`
-                  : `Lớp ${viewer?.className} · Khối ${viewer?.grade ?? 1}`}
+                  : `Lớp ${viewer?.className} · Khối ${
+                      staffSelectedGrade === viewer?.grade
+                        ? viewer?.grade ?? 1
+                        : `${staffSelectedGrade} · Đang làm thử`
+                    }`}
               </span>
               <span className="size-[3px] rounded-full bg-ink/25" aria-hidden />
               <span>

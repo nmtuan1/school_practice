@@ -206,7 +206,7 @@ function applyBootstrap(data: BootstrapResponse): PersistedState {
     selectedAcademicYearId: currentAcademicYearId,
     selectedClassSectionId: currentClassSectionId,
     staffSelectedGrade:
-      data.currentUser.role === "student" ? 1 : data.currentUser.grade,
+      data.currentUser.grade ?? 1,
   };
 }
 

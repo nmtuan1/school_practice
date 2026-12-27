@@ -283,7 +283,7 @@ VALUES
   ),
   (
     'grade_1_subjects',
-    '{"toan": true, "tieng-viet": true, "tieng-anh": true, "ai-digital": true}'::jsonb,
+    '{"toan": true, "tieng-viet": true, "van-hoc": false, "tieng-anh": true, "am-nhac": true, "my-thuat": true, "dao-duc": true, "gdcd": false, "ai-digital": true, "lich-su": false, "dia-li": false, "vat-li": false, "hoa-hoc": false, "sinh-hoc": false, "cong-nghe": false, "ky-thuat": false, "giao-duc-the-chat": true, "hoat-dong-trai-nghiem": true, "kien-thuc-chung": true}'::jsonb,
     'Trạng thái bật/tắt từng môn ở Lớp 1'
   ),
   (

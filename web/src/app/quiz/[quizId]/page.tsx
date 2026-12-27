@@ -263,9 +263,14 @@ function QuizContent() {
   const quiz = quizzes.find((q) => q.id === params.quizId);
   const subject = quiz ? SUBJECT_META[quiz.subject] : null;
   const isEnglishQuiz = subject?.id === "tieng-anh";
+  const isPracticePreview =
+    isStaffRole(currentUser?.role) ||
+    (currentUser?.role === "student" &&
+      quiz?.grade !== undefined &&
+      quiz.grade !== currentUser.grade);
 
   useEffect(() => {
-    if (!quiz || currentUser?.role !== "student") return;
+    if (!quiz || currentUser?.role !== "student" || isPracticePreview) return;
 
     const ping = async (action: "start" | "heartbeat") => {
       try {
@@ -290,7 +295,7 @@ function QuizContent() {
     };
 
     void ping("start");
-  }, [quiz, currentUser?.role]);
+  }, [isPracticePreview, quiz, currentUser?.role]);
   const copy = useMemo(
     () =>
       isEnglishQuiz
@@ -872,7 +877,7 @@ function QuizContent() {
     finishedRef.current = true;
     setIsSubmittingResult(true);
 
-    if (isStaffRole(currentUser.role)) {
+    if (isPracticePreview) {
       clearSavedProgress();
       showToast(copy.previewComplete, "info");
       router.push(`/subjects/${quiz.subject}`);
@@ -956,6 +961,7 @@ function QuizContent() {
     clearSavedProgress,
     copy,
     currentUser,
+    isPracticePreview,
     questionEntries,
     questionKeys,
     questions,
@@ -1092,10 +1098,11 @@ function QuizContent() {
           </p>
         ) : null}
 
-        {isStaffRole(currentUser?.role) ? (
+        {isPracticePreview ? (
           <div className="mb-2 shrink-0 rounded-xl border border-star/35 bg-warn-soft px-3 py-2 text-[12px] font-bold text-ink/70 md:px-4 md:text-[13px]">
-            Chế độ xem thử dành cho giáo viên/quản trị. Lượt làm bài sẽ không
-            được lưu vào kết quả học sinh.
+            {isStaffRole(currentUser?.role)
+              ? "Chế độ xem thử dành cho giáo viên/quản trị. Lượt làm bài sẽ không được lưu vào kết quả học sinh."
+              : `Chế độ làm thử đề Lớp ${quiz.grade}. Lượt làm bài sẽ không được lưu vào kết quả học tập.`}
           </div>
         ) : null}
 

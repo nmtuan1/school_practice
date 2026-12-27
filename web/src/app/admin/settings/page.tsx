@@ -35,7 +35,8 @@ import {
 } from "@/lib/student-rankings";
 import {
   ALL_GRADES,
-  SUBJECT_LIST,
+  SUBJECT_GROUPS,
+  SUBJECT_META,
   isSubjectAvailableForGrade,
 } from "@/lib/subjects";
 
@@ -274,6 +275,10 @@ export function AdminSettingsContent({
     });
   };
 
+  const settingsGrade =
+    classSections.find((section) => section.id === selectedClassSectionId)
+      ?.grade ?? 1;
+
   return (
     <AdminShell>
       {studentsOnly ? (
@@ -326,7 +331,7 @@ export function AdminSettingsContent({
       {!studentsOnly ? (
         <>
           <AcademicYearRollover />
-          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_1fr]">
+          <div className="mt-4 flex flex-col gap-4">
           <Slab className="px-5 py-5">
           <h2 className="text-[18px] font-black">Khối lớp đang mở</h2>
           <p className="mt-1 text-[13px] font-semibold text-ink/55">
@@ -362,76 +367,92 @@ export function AdminSettingsContent({
           </div>
           </Slab>
 
-          <div className="flex flex-col gap-4">
             <Slab className="px-5 py-5">
             <h2 className="text-[18px] font-black">Môn học theo khối</h2>
             <p className="mt-1 text-[13px] font-semibold text-ink/55">
-              Môn học theo khối đang chọn ở thanh trên cùng.
+              Bật các môn học cho Lớp {settingsGrade}. Các môn được chia nhóm để dễ quản lý.
             </p>
-            <div className="mt-3 divide-y divide-ink/8">
-              {SUBJECT_LIST.map((subject) => {
-                const grade =
-                  classSections.find(
-                    (section) => section.id === selectedClassSectionId,
-                  )?.grade ?? 1;
-                const available = isSubjectAvailableForGrade(subject.id, grade);
-                const checked =
-                  available &&
-                  (draftSettings.gradeSubjects[grade]?.[subject.id] ?? false);
-                const count = quizzes.filter(
-                  (q) =>
-                    q.subject === subject.id &&
-                    q.grade === grade &&
-                    q.isPublished,
-                ).length;
-                return (
-                  <div
-                    key={subject.id}
-                    className="flex items-center gap-3 py-2.5"
-                  >
-                    <span
-                      className="grid size-9 shrink-0 place-items-center rounded-[10px] text-[18px]"
-                      style={{ background: subject.tint }}
-                      aria-hidden
-                    >
-                      {subject.emoji}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[14px] font-extrabold">{subject.name}</p>
-                      <p className="num text-[11.5px] font-bold text-ink/45">
-                        {count} bài
-                      </p>
-                    </div>
-                    <Switch
-                      checked={checked}
-                      disabled={!available}
-                      onChange={(next) =>
-                      setDraftSettings((current) => {
-                        const gradeSubjects = {
-                          ...current.gradeSubjects,
-                          [grade]: {
-                            ...current.gradeSubjects[grade],
-                            [subject.id]: next,
-                          },
-                        };
-                        return {
-                          ...current,
-                          gradeSubjects,
-                          grade1Subjects:
-                            grade === 1
-                              ? {
-                                  ...current.grade1Subjects,
-                                  [subject.id]: next,
-                                }
-                              : current.grade1Subjects,
-                        };
-                      })
-                      }
-                      label={`Mở môn ${subject.name}`}
-                    />
+            <div className="mt-4 space-y-5">
+              {SUBJECT_GROUPS.map((group) => (
+                <section key={group.name} aria-label={group.name}>
+                  <h3 className="mb-2 text-[12px] font-black tracking-wide text-ink/55 uppercase">
+                    {group.name}
+                  </h3>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {group.subjectIds.map((subjectId) => {
+                      const subject = SUBJECT_META[subjectId];
+                      const available = isSubjectAvailableForGrade(
+                        subjectId,
+                        settingsGrade,
+                      );
+                      const checked =
+                        available &&
+                        (draftSettings.gradeSubjects[settingsGrade]?.[
+                          subjectId
+                        ] ?? false);
+                      const count = quizzes.filter(
+                        (quiz) =>
+                          quiz.subject === subjectId &&
+                          quiz.grade === settingsGrade &&
+                          quiz.isPublished,
+                      ).length;
+                      return (
+                        <div
+                          key={subjectId}
+                          className={`flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 transition-colors ${
+                            checked
+                              ? "border-indigo-200 bg-indigo-50/60"
+                              : "border-ink/8 bg-white"
+                          }`}
+                        >
+                          <span
+                            className="grid size-9 shrink-0 place-items-center rounded-[10px] text-[18px]"
+                            style={{ background: subject.tint }}
+                            aria-hidden
+                          >
+                            {subject.emoji}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[12.5px] leading-tight font-extrabold">
+                              {subject.name}
+                            </p>
+                            <p className="num mt-0.5 text-[11px] font-bold text-ink/45">
+                              {available ? `${count} bài` : `Chưa áp dụng Lớp ${settingsGrade}`}
+                            </p>
+                          </div>
+                          <Switch
+                            checked={checked}
+                            disabled={!available}
+                            onChange={(next) =>
+                              setDraftSettings((current) => {
+                                const gradeSubjects = {
+                                  ...current.gradeSubjects,
+                                  [settingsGrade]: {
+                                    ...current.gradeSubjects[settingsGrade],
+                                    [subjectId]: next,
+                                  },
+                                };
+                                return {
+                                  ...current,
+                                  gradeSubjects,
+                                  grade1Subjects:
+                                    settingsGrade === 1
+                                      ? {
+                                          ...current.grade1Subjects,
+                                          [subjectId]: next,
+                                        }
+                                      : current.grade1Subjects,
+                                };
+                              })
+                            }
+                            label={`Mở môn ${subject.name} cho Lớp ${settingsGrade}`}
+                          />
+                        </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
+                </section>
+              ))}
             </div>
             </Slab>
 
@@ -505,7 +526,6 @@ export function AdminSettingsContent({
               </div>
             </div>
               </Slab>
-            </div>
           </div>
         </>
       ) : null}

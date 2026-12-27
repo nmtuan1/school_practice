@@ -44,9 +44,10 @@ function SubjectContent() {
   const [exportingQuizId, setExportingQuizId] = useState<string | null>(null);
 
   const isStaff = isStaffRole(currentUser?.role);
-  const currentGrade = isStaff
-    ? staffSelectedGrade
-    : currentUser?.grade ?? 1;
+  const currentGrade = staffSelectedGrade;
+  const isPracticePreview =
+    isStaff ||
+    (currentUser?.role === "student" && currentGrade !== currentUser.grade);
 
   const subjectQuizzes = useMemo(
     () => (subject ? quizzesFor(quizzes, subject.id, currentGrade) : []),
@@ -56,10 +57,10 @@ function SubjectContent() {
     () =>
       currentUser
         ? attemptsFor(attempts, currentUser.id).filter(
-            (a) => a.subject === subject?.id,
+            (a) => a.subject === subject?.id && a.grade === currentGrade,
           )
         : [],
-    [attempts, currentUser, subject],
+    [attempts, currentGrade, currentUser, subject],
   );
   const attemptsWithFeedback = useMemo(
     () =>
@@ -156,6 +157,12 @@ function SubjectContent() {
           {isEnglishPractice
             ? `Student preview as ${currentUser?.role === "teacher" ? "teacher" : "admin"}. Practice attempts will not be saved to student results.`
             : `Đang xem giao diện học sinh bằng tài khoản ${currentUser?.role === "teacher" ? "giáo viên" : "quản trị"}. Lượt làm thử sẽ không được lưu vào kết quả học sinh.`}
+        </div>
+      ) : isPracticePreview ? (
+        <div className="mt-3 rounded-control border border-star/35 bg-warn-soft px-4 py-3 text-[13px] font-bold text-ink/70">
+          {isEnglishPractice
+            ? `Practice preview for Grade ${currentGrade}. This attempt will not be saved.`
+            : `Đang làm thử đề Lớp ${currentGrade}. Khi hoàn thành, lượt làm này sẽ không được lưu vào kết quả học tập.`}
         </div>
       ) : null}
 
