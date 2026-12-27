@@ -15,6 +15,9 @@ export function isCorrect(question: Question, answer: AnswerValue): boolean {
       question.pairs.every((pair) => matches[pair.left] === pair.right)
     );
   }
+  if (question.keypad === "letter") {
+    return String(answer).trim() === question.correctAnswer.trim();
+  }
   return normaliseAnswer(String(answer)) === normaliseAnswer(question.correctAnswer);
 }
 
@@ -92,11 +95,12 @@ export function correctLabel(question: Question): string {
 
 /** Letter keypad keys: the answer letters plus deterministic distractors. */
 export function buildLetterKeys(answer: string, id: string): string[] {
-  const target = answer.toLowerCase().replace(/\s+/g, "");
-  const pool = [
+  const target = answer.replace(/\s+/g, "");
+  const alphabet = [
     "a", "ă", "â", "b", "c", "d", "đ", "e", "ê", "g", "h", "i", "k", "l",
     "m", "n", "o", "ô", "ơ", "p", "q", "r", "s", "t", "u", "ư", "v", "x", "y",
   ];
+  const pool = alphabet.flatMap((letter) => [letter, letter.toUpperCase()]);
   const keys = [...new Set(target.split(""))];
   for (const ch of pool) {
     if (keys.length >= 9) break;

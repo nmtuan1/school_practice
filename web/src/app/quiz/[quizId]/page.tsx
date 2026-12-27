@@ -317,6 +317,7 @@ function QuizContent() {
             answer: "Your answer",
             deleteCharacter: "Delete one character",
             clearAnswer: "Clear answer",
+            spaceKey: "Space",
             matchInstruction: "Choose an item, then choose who it belongs to.",
             item: "Item",
             owner: "Owner",
@@ -375,6 +376,7 @@ function QuizContent() {
             answer: "Đáp án của bé",
             deleteCharacter: "Xoá một ký tự",
             clearAnswer: "Xoá hết",
+            spaceKey: "Khoảng trắng",
             matchInstruction:
               "Chọn một đồ vật bên trái, sau đó chọn chủ nhân bên phải.",
             item: "Đồ vật",
@@ -1365,6 +1367,22 @@ function QuizContent() {
                   >
                     <RotateCcw size={20} strokeWidth={2.25} className="text-ink/70" />
                   </KeypadKey>
+                  <KeypadKey
+                    className="col-span-3 text-[16px] font-extrabold md:text-[18px]"
+                    aria-label={copy.spaceKey}
+                    onClick={() =>
+                      setDraft((prev) => {
+                        const answer = String(prev ?? "");
+                        if (!answer || answer.endsWith(" ")) return answer;
+                        const maxLength =
+                          question.keypad === "number" ? 4 : 8;
+                        return `${answer} `.slice(0, maxLength);
+                      })
+                    }
+                    disabled={phase !== "answering"}
+                  >
+                    {copy.spaceKey}
+                  </KeypadKey>
                 </div>
               )}
             </div>
@@ -1822,18 +1840,20 @@ function KeypadKey({
   children,
   onClick,
   disabled,
+  className = "",
   ...rest
 }: {
   children: React.ReactNode;
   onClick: () => void;
   disabled?: boolean;
+  className?: string;
 } & React.AriaAttributes) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="grid h-[clamp(2.5rem,7dvh,3.75rem)] place-items-center rounded-control border-[1.6px] border-ink/12 bg-white text-[22px] font-semibold shadow-[0_3px_0_rgba(1,22,39,0.09)] transition-[transform,border-color] hover:-translate-y-px hover:border-ink/26 active:translate-y-[3px] active:shadow-none disabled:pointer-events-none disabled:opacity-50 md:text-[26px]"
+      className={`grid h-[clamp(2.5rem,7dvh,3.75rem)] place-items-center rounded-control border-[1.6px] border-ink/12 bg-white text-[22px] font-semibold shadow-[0_3px_0_rgba(1,22,39,0.09)] transition-[transform,border-color] hover:-translate-y-px hover:border-ink/26 active:translate-y-[3px] active:shadow-none disabled:pointer-events-none disabled:opacity-50 md:text-[26px] ${className}`}
       {...rest}
     >
       {children}
