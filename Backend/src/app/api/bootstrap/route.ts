@@ -5,6 +5,7 @@ import {
   resolveStudentAcademicContext,
 } from "@/lib/server/academic-years";
 import { settingsFromRows, toAttempt, toQuiz } from "@/lib/server/models";
+import { isQuizVisibleToStudent } from "@/lib/server/student-quiz-visibility";
 import { getSupabase } from "@/lib/server/supabase";
 import {
   isStaffRole,
@@ -91,13 +92,6 @@ export async function GET() {
     let quizQuery = db.from("quizzes").select("*").order("sort_order");
     if (!isStaff) {
       quizQuery = quizQuery.eq("is_published", true);
-      if (assignedIds?.length) {
-        quizQuery = quizQuery.in("id", assignedIds);
-      } else if (assignedIds) {
-        quizQuery = quizQuery.eq("id", "__no_assigned_quiz__");
-      } else {
-        quizQuery = quizQuery.eq("grade", currentUserForResponse.grade);
-      }
     }
 
     const [
@@ -146,6 +140,7 @@ export async function GET() {
         latestQuizRows.set(bankId, row);
       }
     }
+    const quizzes = [...latestQuizRows.values()].map((row) => toQuiz(row));
 
     let users = [currentUserForResponse];
     if (isStaff) {
@@ -167,16 +162,16 @@ export async function GET() {
       classSections: academicData.classSections,
       enrollments: academicData.enrollments,
       users,
-      quizzes: [...latestQuizRows.values()]
-        .filter(
-          (row) =>
-            isStaff ||
-            (settings.enabledGrades.includes(currentUserForResponse.grade) &&
-              settings.gradeSubjects[currentUserForResponse.grade]?.[
-                row.subject as keyof typeof settings.grade1Subjects
-              ]),
-        )
-        .map((row) => toQuiz(row)),
+      quizzes: quizzes.filter(
+        (quiz) =>
+          isStaff ||
+          isQuizVisibleToStudent(
+            quiz,
+            currentUserForResponse.grade,
+            assignedIds,
+            settings,
+          ),
+      ),
       attempts: (attemptResult.data ?? []).map((row) => toAttempt(row)),
       historyQuizzes: (historyQuizResult.data ?? []).map((row) => toQuiz(row)),
       settings,
