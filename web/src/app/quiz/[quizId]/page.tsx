@@ -1436,7 +1436,12 @@ function QuizContent() {
                       <KeypadKey
                         key={k}
                         onClick={() =>
-                          setDraft((prev) => `${prev ?? ""}${k}`.slice(0, 8))
+                          setDraft((prev) =>
+                            `${prev ?? ""}${k}`.slice(
+                              0,
+                              question.correctAnswer.length,
+                            ),
+                          )
                         }
                         disabled={phase !== "answering"}
                       >
@@ -1479,7 +1484,9 @@ function QuizContent() {
                         const answer = String(prev ?? "");
                         if (!answer || answer.endsWith(" ")) return answer;
                         const maxLength =
-                          question.keypad === "number" ? 4 : 8;
+                          question.keypad === "number"
+                            ? 4
+                            : question.correctAnswer.length;
                         return `${answer} `.slice(0, maxLength);
                       })
                     }
