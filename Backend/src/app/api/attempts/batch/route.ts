@@ -165,28 +165,74 @@ export async function POST(request: Request) {
       };
     });
 
-    const { data, error } = await db.rpc("record_quiz_attempt_batch", {
+    const rpcAttempts = attempts.map((attempt) => ({
+      quiz_id: attempt.quiz.id,
+      grade: attempt.quiz.grade,
+      subject: attempt.quiz.subject,
+      score: attempt.score,
+      total_questions: attempt.questionCount,
+      accuracy_pct: attempt.accuracyPct,
+      stars_earned: attempt.starsEarned,
+      duration_seconds: attempt.durationSeconds,
+      wrong_question_ids: attempt.wrongQuestionIds,
+      answers_snapshot: attempt.answersSnapshot,
+      academic_year_id: studentContext?.academicYear.id ?? null,
+      class_section_id: studentContext?.classSection.id ?? null,
+      enrollment_id: studentContext?.enrollment.id ?? null,
+    }));
+    const batchResult = await db.rpc("record_quiz_attempt_batch", {
       p_user_id: user.id,
-      p_attempts: attempts.map((attempt) => ({
-        quiz_id: attempt.quiz.id,
-        grade: attempt.quiz.grade,
-        subject: attempt.quiz.subject,
-        score: attempt.score,
-        total_questions: attempt.questionCount,
-        accuracy_pct: attempt.accuracyPct,
-        stars_earned: attempt.starsEarned,
-        duration_seconds: attempt.durationSeconds,
-        wrong_question_ids: attempt.wrongQuestionIds,
-        answers_snapshot: attempt.answersSnapshot,
-        academic_year_id: studentContext?.academicYear.id ?? null,
-        class_section_id: studentContext?.classSection.id ?? null,
-        enrollment_id: studentContext?.enrollment.id ?? null,
-      })),
+      p_attempts: rpcAttempts,
     });
-    if (error) {
-      throw new Error(`Không thể lưu kết quả vào cơ sở dữ liệu: ${error.message}`);
+    let rows = Array.isArray(batchResult.data)
+      ? batchResult.data
+      : batchResult.data
+        ? [batchResult.data]
+        : [];
+
+    if (
+      batchResult.error?.code === "PGRST202" ||
+      batchResult.error?.code === "42883"
+    ) {
+      console.warn(
+        "RPC record_quiz_attempt_batch chưa được triển khai; đang lưu từng kết quả. Áp dụng migration 20261227_batch_quiz_attempts.sql để bật lưu theo lô.",
+        batchResult.error.message,
+      );
+      rows = [];
+      for (const attempt of rpcAttempts) {
+        const result = await db.rpc("record_quiz_attempt", {
+          p_user_id: user.id,
+          p_quiz_id: attempt.quiz_id,
+          p_grade: attempt.grade,
+          p_subject: attempt.subject,
+          p_score: attempt.score,
+          p_total_questions: attempt.total_questions,
+          p_accuracy_pct: attempt.accuracy_pct,
+          p_stars_earned: attempt.stars_earned,
+          p_duration_seconds: attempt.duration_seconds,
+          p_wrong_question_ids: attempt.wrong_question_ids,
+          p_answers_snapshot: attempt.answers_snapshot,
+          p_academic_year_id: attempt.academic_year_id,
+          p_class_section_id: attempt.class_section_id,
+          p_enrollment_id: attempt.enrollment_id,
+        });
+        if (result.error) {
+          throw new Error(
+            `Không thể lưu kết quả vào cơ sở dữ liệu: ${result.error.message}`,
+          );
+        }
+        const row = Array.isArray(result.data) ? result.data[0] : result.data;
+        if (!row) {
+          throw new Error("Cơ sở dữ liệu không trả về kết quả đã lưu.");
+        }
+        rows.push(row);
+      }
+    } else if (batchResult.error) {
+      throw new Error(
+        `Không thể lưu kết quả vào cơ sở dữ liệu: ${batchResult.error.message}`,
+      );
     }
-    const rows = Array.isArray(data) ? data : data ? [data] : [];
+
     if (rows.length !== attempts.length) {
       throw new Error("Cơ sở dữ liệu không trả về đủ kết quả đã lưu.");
     }
