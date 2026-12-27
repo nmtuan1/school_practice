@@ -19,6 +19,7 @@ import { Sheet } from "@/components/ui/card";
 import { SelectInput } from "@/components/ui/field";
 import { StudentAchievementHighlight } from "@/components/student/student-achievement-highlight";
 import { ClassLeaderboards } from "@/components/student/class-leaderboards";
+import { StudentSocialPanel } from "@/components/student/student-social-panel";
 import { TeacherCommentConversation } from "@/components/student/teacher-comment-conversation";
 import { buildAllProgress, formatDate, weightedAccuracy } from "@/lib/scoring";
 import { hasStaffComment } from "@/lib/student-comments";
@@ -499,7 +500,7 @@ function DashboardContent() {
             </div>
             <p className="text-[13px] font-semibold text-ink/55">
               {selectedStudentId
-                ? "Chế độ xem chỉ đọc. Giáo viên không thể làm bài hoặc thay đổi dữ liệu học sinh."
+                ? "Chế độ xem chỉ đọc, ngoại trừ gửi thử tin nhắn bằng danh tính quản trị tới bạn online cùng lớp."
                 : "Chưa chọn học sinh cụ thể. Đang dùng giao diện xem thử hiện tại."}
             </p>
           </div>
@@ -514,6 +515,40 @@ function DashboardContent() {
             </p>
           ) : null}
         </Sheet>
+      ) : null}
+      {isStaff ? (
+        selectedStudent ? (
+          <StudentSocialPanel previewStudentId={selectedStudent.id} />
+        ) : (
+          <section
+            aria-labelledby="admin-online-classmates-heading"
+            className="mb-4 rounded-card border border-[#cfe3f4] bg-white p-3.5 shadow-lift md:p-5"
+          >
+            <h2
+              id="admin-online-classmates-heading"
+              className="text-[18px] leading-tight font-black md:text-[21px]"
+            >
+              Bạn cùng lớp đang online
+            </h2>
+            <p
+              role={
+                studentViewLoading ||
+                (Boolean(selectedStudentId) && !studentViewError)
+                  ? "status"
+                  : undefined
+              }
+              className="mt-1 text-[12px] font-semibold text-ink/55"
+            >
+              {studentViewLoading
+                ? "Đang tải thông tin học sinh để hiển thị danh sách bạn online…"
+                : studentViewError
+                  ? "Không thể tải danh sách online vì chưa tải được thông tin học sinh."
+                  : selectedStudentId
+                    ? "Đang chờ thông tin học sinh để hiển thị danh sách bạn online…"
+                    : "Chọn một học sinh cụ thể ở mục “Xem giao diện học sinh” phía trên để xem bạn cùng lớp online và gửi tin nhắn thử."}
+            </p>
+          </section>
+        )
       ) : null}
       <StudentAchievementHighlight
         studentName={
@@ -584,6 +619,10 @@ function DashboardContent() {
           </section>
         );
       })}
+
+      {currentUser?.role === "student" ? (
+        <StudentSocialPanel />
+      ) : null}
 
       <ClassLeaderboards
         grade={viewGrade}

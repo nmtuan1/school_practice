@@ -7,6 +7,10 @@
 - `migrations/20261214_academic_years.sql`: thêm niên khóa, lớp học theo niên
   khóa, ghi danh học sinh và gán đề; đồng thời lưu snapshot niên khóa trong
   kết quả làm bài và phiên bản đề trong ngân hàng.
+- `migrations/20261227_student_social.sql`: thêm trạng thái online theo phiên
+  và hàng đợi tin nhắn tạm cho học sinh cùng lớp; tin nhắn bị xóa khi nhận hoặc
+  hết hạn sau 15 phút, không lưu lịch sử chat. Nhân viên có thể gửi thử từ
+  giao diện học sinh; người nhận nhìn thấy danh tính tài khoản nhân viên.
 - `src/types.ts`: kiểu dữ liệu dùng chung giữa giao diện và backend.
 - `src/defaults.ts`: cấu hình mặc định.
 - `src/mockQuizzes.ts`: 14 bộ đề mẫu Lớp 1 được dùng bởi seed script.
@@ -43,6 +47,10 @@ trong Supabase SQL Editor trước khi deploy. Migration tạo niên khóa mặc
 có cho niên khóa này. Khi sửa đề, nội dung được cập nhật trực tiếp; các bản ghi
 phiên bản cũ (nếu có) chỉ phục vụ kết quả làm bài trước đây và không xuất hiện
 trong danh sách đề đang sử dụng.
+
+Nếu database đã được khởi tạo trước khi có khu vực học sinh online và nhắn tin,
+chạy [`migrations/20261227_student_social.sql`](./migrations/20261227_student_social.sql)
+trong Supabase SQL Editor trước khi deploy.
 
 ## Cấp quyền giáo viên
 

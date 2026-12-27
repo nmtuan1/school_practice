@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Cabin, Nunito } from "next/font/google";
 import { AppProvider } from "@/lib/store";
 import { ToastProvider } from "@/lib/toast";
+import { StudentSocialProvider } from "@/components/student/student-social-provider";
 import "./globals.css";
 
 const nunito = Nunito({
@@ -29,7 +30,9 @@ export default function RootLayout({
     <html lang="vi" className={`${nunito.variable} ${cabin.variable}`}>
       <body>
         <ToastProvider>
-          <AppProvider>{children}</AppProvider>
+          <AppProvider>
+            <StudentSocialProvider>{children}</StudentSocialProvider>
+          </AppProvider>
         </ToastProvider>
       </body>
     </html>
