@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Activity,
   Eye,
   BellRing,
   List,
@@ -27,6 +28,12 @@ const NAV = [
     label: "Theo dõi & nhắc nhở",
     icon: BellRing,
   },
+  {
+    href: "/admin/monitor",
+    label: "Dashboard sử dụng",
+    icon: Activity,
+    adminOnly: true,
+  },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
@@ -47,6 +54,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   );
   const selectedSection = classSections.find(
     (section) => section.id === selectedClassSectionId,
+  );
+  const visibleNav = NAV.filter(
+    (item) => !item.adminOnly || currentUser?.role === "admin",
   );
   const handleLogout = async () => {
     try {
@@ -149,7 +159,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <div className="mx-auto flex w-full max-w-[1320px] flex-col px-4 pb-16 md:flex-row md:gap-6 md:px-8">
         <aside className="md:sticky md:top-6 md:self-start md:h-fit md:w-[236px] md:shrink-0">
           <nav className="flex gap-2 overflow-x-auto pb-1 no-scrollbar md:flex-col md:gap-1">
-            {NAV.map(({ href, label, icon: Icon }) => {
+            {visibleNav.map(({ href, label, icon: Icon }) => {
               const active = pathname === href.split("#")[0];
               return (
                 <Link

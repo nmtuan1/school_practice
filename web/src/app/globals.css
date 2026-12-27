@@ -82,6 +82,27 @@
   }
 }
 
+.monitor-chart-scroll {
+  overflow-x: auto;
+  scrollbar-color: #94a3b8 #e2e8f0;
+  scrollbar-width: auto;
+}
+
+.monitor-chart-scroll::-webkit-scrollbar {
+  height: 9px;
+}
+
+.monitor-chart-scroll::-webkit-scrollbar-track {
+  border-radius: 999px;
+  background: #e2e8f0;
+}
+
+.monitor-chart-scroll::-webkit-scrollbar-thumb {
+  border: 2px solid #e2e8f0;
+  border-radius: 999px;
+  background: #94a3b8;
+}
+
 @utility animate-pop-in {
   animation: pop-in 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both;
 }
