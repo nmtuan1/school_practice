@@ -2,8 +2,8 @@ CREATE OR REPLACE FUNCTION public.rollover_student_enrollments(
   p_source_academic_year_id UUID,
   p_target_academic_year_id UUID,
   p_entries JSONB,
-  p_update_user_grade BOOLEAN DEFAULT TRUE,
-  p_set_target_current BOOLEAN DEFAULT TRUE
+  p_update_user_grade BOOLEAN DEFAULT FALSE,
+  p_set_target_current BOOLEAN DEFAULT FALSE
 )
 RETURNS TABLE (
   enrollment_id UUID,
@@ -13,7 +13,7 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = ''
 AS $$
 DECLARE
   entry JSONB;
@@ -152,6 +152,13 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.rollover_student_enrollments(
+  UUID,
+  UUID,
+  JSONB,
+  BOOLEAN,
+  BOOLEAN
+) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.rollover_student_enrollments(
   UUID,
   UUID,

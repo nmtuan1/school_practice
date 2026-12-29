@@ -1,8 +1,8 @@
 import { currentUser, errorResponse, toUser } from "@/lib/server/auth";
 import {
-  assignedQuizIds,
+  assignedQuizGrades,
   loadAcademicYearData,
-  resolveStudentAcademicContext,
+  requireStudentAcademicContext,
 } from "@/lib/server/academic-years";
 import { settingsFromRows, toAttempt, toQuiz } from "@/lib/server/models";
 import { isQuizVisibleToStudent } from "@/lib/server/student-quiz-visibility";
@@ -101,7 +101,7 @@ export async function GET() {
     }
     const studentContext = isStaff
       ? null
-      : await resolveStudentAcademicContext(db, user.id);
+      : await requireStudentAcademicContext(db, user.id);
     const academicData = await loadAcademicYearData(
       db,
       user.id,
@@ -115,9 +115,9 @@ export async function GET() {
           className: studentContext.classSection.className,
         }
       : user;
-    const assignedIds = studentContext
-      ? await assignedQuizIds(db, studentContext)
-      : null;
+    const assignedGrades = studentContext
+      ? await assignedQuizGrades(db, studentContext)
+      : new Map<string, number>();
     const teacherAssignments =
       user.role === "teacher"
         ? await teacherClassAssignments(db, user.id)
@@ -242,8 +242,7 @@ export async function GET() {
             isStaff ||
             isQuizVisibleToStudent(
               quiz,
-              currentUserForResponse.grade,
-              assignedIds,
+              assignedGrades,
               settings,
             )
           );

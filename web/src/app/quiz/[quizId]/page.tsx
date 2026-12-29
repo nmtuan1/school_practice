@@ -115,6 +115,9 @@ function isStringArrayRecord(
   );
 }
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 function isValidOptionOrder(question: Question, order: string[] | undefined) {
   return (
     (question.type === "multiple_choice" ||
@@ -490,6 +493,9 @@ function QuizContent() {
     currentUser && quiz
       ? `school-practice:quiz-progress:v1:${currentUser.id}:${quiz.id}:${weakMode ? "weak" : "all"}`
       : null;
+  const submissionIdStorageKey = progressStorageKey
+    ? `${progressStorageKey}:submission-id`
+    : null;
   const optionOrderHistoryKey = progressStorageKey
     ? `${progressStorageKey}:last-option-orders`
     : null;
@@ -552,6 +558,7 @@ function QuizContent() {
 
   const resultsRef = useRef<Record<string, boolean>>({});
   const answersRef = useRef<Record<string, string>>({});
+  const submissionIdsRef = useRef(new Map<string, string>());
   const startRef = useRef(Date.now());
   const finishedRef = useRef(false);
   const skipNextIndexResetRef = useRef(false);
@@ -653,6 +660,7 @@ function QuizContent() {
 
   useEffect(() => {
     if (!progressStorageKey) return;
+    submissionIdsRef.current.clear();
     skipNextIndexResetRef.current = false;
     setSessionLoaded(false);
     setRestoredProgress(false);
@@ -872,16 +880,52 @@ function QuizContent() {
   );
 
   const clearSavedProgress = useCallback(() => {
+    submissionIdsRef.current.clear();
     if (!progressStorageKey) return;
     try {
       window.localStorage.removeItem(progressStorageKey);
+      const submissionStoragePrefix = `${progressStorageKey}:submission-id`;
+      const submissionStorageKeys: string[] = [];
+      for (let index = 0; index < window.localStorage.length; index += 1) {
+        const key = window.localStorage.key(index);
+        if (key?.startsWith(submissionStoragePrefix)) {
+          submissionStorageKeys.push(key);
+        }
+      }
+      for (const key of submissionStorageKeys) {
+        window.localStorage.removeItem(key);
+      }
       setRestoredProgress(false);
       setProgressStorageError(false);
     } catch {
       setProgressStorageError(true);
       showToast(copy.storageIssue, "error");
     }
-  }, [copy.storageIssue, progressStorageKey, showToast]);
+  }, [
+    copy.storageIssue,
+    progressStorageKey,
+    showToast,
+  ]);
+
+  const getSubmissionId = useCallback((storageKey: string) => {
+    let submissionId = submissionIdsRef.current.get(storageKey);
+    if (!submissionId) {
+      try {
+        const stored = window.localStorage.getItem(storageKey);
+        if (stored && UUID_PATTERN.test(stored)) submissionId = stored;
+      } catch {
+        setProgressStorageError(true);
+      }
+    }
+    if (!submissionId) submissionId = window.crypto.randomUUID();
+    submissionIdsRef.current.set(storageKey, submissionId);
+    try {
+      window.localStorage.setItem(storageKey, submissionId);
+    } catch {
+      setProgressStorageError(true);
+    }
+    return submissionId;
+  }, []);
 
   const startOver = useCallback(() => {
     clearSavedProgress();
@@ -945,6 +989,9 @@ function QuizContent() {
           recordedDuration += groupDuration;
           return {
             userId: currentUser.id,
+            submissionId: getSubmissionId(
+              `${submissionIdStorageKey ?? ""}:${encodeURIComponent(group.sourceQuiz.id)}`,
+            ),
             quizId: group.sourceQuiz.id,
             grade: group.sourceQuiz.grade,
             subject: group.sourceQuiz.subject,
@@ -965,6 +1012,7 @@ function QuizContent() {
         );
         await recordAttempt({
           userId: currentUser.id,
+          submissionId: getSubmissionId(submissionIdStorageKey ?? ""),
           quizId: quiz.id,
           grade: quiz.grade,
           subject: quiz.subject,
@@ -990,6 +1038,7 @@ function QuizContent() {
     clearSavedProgress,
     copy,
     currentUser,
+    getSubmissionId,
     isPracticePreview,
     questionEntries,
     questionKeys,
@@ -999,6 +1048,7 @@ function QuizContent() {
     recordAttempts,
     router,
     showToast,
+    submissionIdStorageKey,
     weakMode,
   ]);
 

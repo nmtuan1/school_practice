@@ -168,7 +168,7 @@ type QuizAttemptDraft = Omit<
   | "accuracyPct"
   | "starsEarned"
   | "wrongQuestionIds"
-> & { questionIds: string[] };
+> & { questionIds: string[]; submissionId: string };
 
 interface AppContextValue extends PersistedState {
   hydrated: boolean;
@@ -455,6 +455,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const result = await apiRequest<{ attempt: QuizAttempt }>("/api/attempts", {
         method: "POST",
         body: JSON.stringify({
+          submissionId: draft.submissionId,
           quizId: draft.quizId,
           questionIds: draft.questionIds,
           answersSnapshot: draft.answersSnapshot ?? {},
@@ -477,7 +478,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           method: "POST",
           body: JSON.stringify({
             attempts: drafts.map(
-              ({ quizId, questionIds, answersSnapshot, durationSeconds }) => ({
+              ({
+                submissionId,
+                quizId,
+                questionIds,
+                answersSnapshot,
+                durationSeconds,
+              }) => ({
+                submissionId,
                 quizId,
                 questionIds,
                 answersSnapshot: answersSnapshot ?? {},

@@ -2,8 +2,7 @@ import type { AppSettings, Quiz } from "../types";
 
 export function isQuizVisibleToStudent(
   quiz: Pick<Quiz, "id" | "grade" | "subject">,
-  currentGrade: number,
-  assignedQuizIds: string[] | null,
+  assignedQuizGrades: ReadonlyMap<string, number>,
   settings: Pick<AppSettings, "enabledGrades" | "gradeSubjects">,
 ): boolean {
   if (
@@ -13,9 +12,5 @@ export function isQuizVisibleToStudent(
     return false;
   }
 
-  return (
-    quiz.grade !== currentGrade ||
-    assignedQuizIds === null ||
-    assignedQuizIds.includes(quiz.id)
-  );
+  return assignedQuizGrades.get(quiz.id) === quiz.grade;
 }

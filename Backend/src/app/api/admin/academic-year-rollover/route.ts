@@ -57,8 +57,8 @@ export async function POST(request: Request) {
         p_source_academic_year_id: body.sourceAcademicYearId,
         p_target_academic_year_id: body.targetAcademicYearId,
         p_entries: entries,
-        p_update_user_grade: body.updateUserGrade !== false,
-        p_set_target_current: body.setTargetCurrent !== false,
+        p_update_user_grade: body.updateUserGrade === true,
+        p_set_target_current: body.setTargetCurrent === true,
       },
     );
     if (error) {

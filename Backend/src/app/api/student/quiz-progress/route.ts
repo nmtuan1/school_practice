@@ -108,11 +108,17 @@ export async function POST(request: Request) {
       if (!existing) {
         let { error } = await db
           .from("quiz_tracking_sessions")
-          .insert(heartbeatSessionPayload);
+          .upsert(heartbeatSessionPayload, {
+            onConflict: "user_id,quiz_id",
+            ignoreDuplicates: true,
+          });
         if (isMissingProgressColumnError(error)) {
           ({ error } = await db
             .from("quiz_tracking_sessions")
-            .insert(legacySessionPayload));
+            .upsert(legacySessionPayload, {
+              onConflict: "user_id,quiz_id",
+              ignoreDuplicates: true,
+            }));
         }
         if (error) throw new Error(error.message);
       }

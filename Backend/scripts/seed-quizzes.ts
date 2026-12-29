@@ -1,6 +1,10 @@
 import { loadEnvConfig } from "@next/env";
 import { MOCK_QUIZZES } from "@hocvui/datatable/mockQuizzes";
 import type { Question } from "@hocvui/datatable/types";
+import {
+  assignUnassignedPublishedQuizzes,
+  currentAcademicYear,
+} from "../src/lib/server/academic-years";
 import { getSupabase } from "../src/lib/server/supabase";
 
 loadEnvConfig(process.cwd());
@@ -146,7 +150,19 @@ async function seedQuizzes() {
     throw new Error(`Không thể khởi tạo cài đặt: ${settingsError.message}`);
   }
 
+  const academicYear = await currentAcademicYear(supabase);
+  if (!academicYear) {
+    throw new Error("Không tìm thấy niên khóa hiện tại để gán các bộ đề.");
+  }
+  const assignmentCount = await assignUnassignedPublishedQuizzes(
+    supabase,
+    academicYear.id,
+  );
+
   console.log(`Đã nạp ${quizzes.length} bộ đề Lớp 1.`);
+  console.log(
+    `Đã bổ sung phân công cho ${assignmentCount} bộ đề chưa được gán trong niên khóa ${academicYear.code}.`,
+  );
 }
 
 void seedQuizzes().catch((error: unknown) => {

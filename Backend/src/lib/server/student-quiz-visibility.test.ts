@@ -19,20 +19,50 @@ const gradeTwoQuiz: Pick<Quiz, "id" | "grade" | "subject"> = {
 };
 
 describe("isQuizVisibleToStudent", () => {
-  it("shows published quizzes from other enabled grades for practice", () => {
+  it("allows another enabled grade only when assigned for that grade", () => {
     expect(
-      isQuizVisibleToStudent(gradeTwoQuiz, 1, ["grade-one-assignment"], settings),
+      isQuizVisibleToStudent(
+        gradeTwoQuiz,
+        new Map([["grade-two-quiz", 2]]),
+        settings,
+      ),
     ).toBe(true);
+    expect(
+      isQuizVisibleToStudent(
+        gradeTwoQuiz,
+        new Map([["grade-two-quiz", 1]]),
+        settings,
+      ),
+    ).toBe(false);
   });
 
   it("still requires current-grade quizzes to be assigned", () => {
     const gradeOneQuiz = { ...gradeTwoQuiz, id: "grade-one-quiz", grade: 1 };
 
     expect(
-      isQuizVisibleToStudent(gradeOneQuiz, 1, ["grade-one-quiz"], settings),
+      isQuizVisibleToStudent(
+        gradeOneQuiz,
+        new Map([["grade-one-quiz", 1]]),
+        settings,
+      ),
     ).toBe(true);
     expect(
-      isQuizVisibleToStudent(gradeOneQuiz, 1, [], settings),
+      isQuizVisibleToStudent(gradeOneQuiz, new Map(), settings),
+    ).toBe(false);
+  });
+
+  it("requires a matching assignment grade for every quiz", () => {
+    const gradeOneQuiz = { ...gradeTwoQuiz, grade: 1 };
+
+    expect(
+      isQuizVisibleToStudent(
+        gradeOneQuiz,
+        new Map([["grade-one-quiz", 2]]),
+        settings,
+      ),
+    ).toBe(false);
+    expect(
+      isQuizVisibleToStudent(gradeOneQuiz, new Map(), settings),
     ).toBe(false);
   });
 
@@ -41,10 +71,10 @@ describe("isQuizVisibleToStudent", () => {
     const disabledSubjectQuiz = { ...gradeTwoQuiz, subject: "van-hoc" as const };
 
     expect(
-      isQuizVisibleToStudent(closedGradeQuiz, 1, [], settings),
+      isQuizVisibleToStudent(closedGradeQuiz, new Map(), settings),
     ).toBe(false);
     expect(
-      isQuizVisibleToStudent(disabledSubjectQuiz, 1, [], settings),
+      isQuizVisibleToStudent(disabledSubjectQuiz, new Map(), settings),
     ).toBe(false);
   });
 });

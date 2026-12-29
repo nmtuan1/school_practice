@@ -98,7 +98,7 @@ export function StudentSocialPanel({
           <p className="mt-1 text-[12px] font-semibold text-ink/55">
             {previewStudentId
               ? "Chế độ thử: người nhận sẽ thấy tin nhắn từ tài khoản quản trị đang đăng nhập."
-              : "Gửi lời chào hoặc tin nhắn ngắn; tin nhắn sẽ tự biến mất."}
+              : "Gửi lời chào hoặc tin nhắn ngắn, tin nhắn sẽ tự biến mất."}
           </p>
         </div>
         <span

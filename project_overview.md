@@ -453,7 +453,8 @@ Trang `/admin/quizzes` cho phép quản lý kho đề.
 - Xem bộ đề theo khối, môn và trạng thái phát hành.
 - Tạo bộ đề mới.
 - Sửa tên đề, chuyên đề, mô tả và câu hỏi.
-- Xóa bộ đề.
+- Xóa bộ đề chưa có lượt làm; thao tác xóa đồng thời gỡ các phân công đề liên quan.
+- Không cho xóa bộ đề đã có lượt làm để bảo toàn lịch sử học tập.
 - Xuất PDF đề thi.
 - Mở bộ đề trong chế độ xem thử học sinh.
 - Quản lý phiên bản đề qua `bank_id` và `version`.

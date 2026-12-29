@@ -186,11 +186,15 @@ CREATE TABLE IF NOT EXISTS public.quiz_attempts (
   class_section_id UUID REFERENCES public.class_sections(id) ON DELETE RESTRICT,
   enrollment_id UUID
     REFERENCES public.student_enrollments(id) ON DELETE RESTRICT,
+  submission_id UUID,
   completed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
   CONSTRAINT score_lte_total_chk CHECK (score <= total_questions),
   CONSTRAINT wrong_ids_array_chk CHECK (jsonb_typeof(wrong_question_ids) = 'array')
 );
+
+ALTER TABLE public.quiz_attempts
+  ADD COLUMN IF NOT EXISTS submission_id UUID;
 
 CREATE INDEX IF NOT EXISTS idx_attempts_user_completed
   ON public.quiz_attempts (user_id, completed_at DESC);
@@ -200,6 +204,9 @@ CREATE INDEX IF NOT EXISTS idx_attempts_quiz_id
   ON public.quiz_attempts (quiz_id);
 CREATE INDEX IF NOT EXISTS idx_attempts_academic_year
   ON public.quiz_attempts (academic_year_id, user_id, completed_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_attempts_user_submission
+  ON public.quiz_attempts (user_id, submission_id)
+  WHERE submission_id IS NOT NULL;
 
 -- ============================================================================
 -- TABLE 4: quiz_tracking_sessions (Phiên làm bài đang diễn ra)
@@ -407,6 +414,11 @@ FOR EACH ROW
 EXECUTE FUNCTION public.set_updated_at();
 
 -- Lưu kết quả, sao và tiến độ trong cùng một transaction.
+DROP FUNCTION IF EXISTS public.record_quiz_attempt(
+  UUID, TEXT, SMALLINT, TEXT, INTEGER, INTEGER, NUMERIC, SMALLINT,
+  INTEGER, JSONB, JSONB, UUID, UUID, UUID
+);
+
 CREATE OR REPLACE FUNCTION public.record_quiz_attempt(
   p_user_id UUID,
   p_quiz_id TEXT,
@@ -421,17 +433,21 @@ CREATE OR REPLACE FUNCTION public.record_quiz_attempt(
   p_answers_snapshot JSONB,
   p_academic_year_id UUID,
   p_class_section_id UUID,
-  p_enrollment_id UUID
+  p_enrollment_id UUID,
+  p_submission_id UUID DEFAULT NULL
 )
 RETURNS SETOF public.quiz_attempts
 LANGUAGE plpgsql
+SET search_path = ''
 AS $$
 DECLARE
   v_attempt public.quiz_attempts;
   v_is_first_completion BOOLEAN;
   v_weak_question_ids JSONB;
 BEGIN
-  IF p_total_questions <= 0
+  IF p_user_id IS NULL
+    OR p_quiz_id IS NULL
+    OR p_total_questions <= 0
     OR p_score < 0
     OR p_score > p_total_questions
     OR p_accuracy_pct < 0
@@ -451,6 +467,27 @@ BEGIN
     )
   THEN
     RAISE EXCEPTION 'Invalid quiz attempt data';
+  END IF;
+
+  PERFORM 1
+  FROM public.users
+  WHERE id = p_user_id
+  FOR UPDATE;
+
+  IF p_submission_id IS NOT NULL THEN
+    SELECT *
+    INTO v_attempt
+    FROM public.quiz_attempts
+    WHERE user_id = p_user_id
+      AND submission_id = p_submission_id;
+
+    IF FOUND THEN
+      IF v_attempt.quiz_id <> p_quiz_id THEN
+        RAISE EXCEPTION 'Submission ID already used for a different quiz';
+      END IF;
+      RETURN NEXT v_attempt;
+      RETURN;
+    END IF;
   END IF;
 
   IF p_academic_year_id IS NOT NULL THEN
@@ -507,11 +544,6 @@ BEGIN
     END IF;
   END IF;
 
-  PERFORM 1
-  FROM public.users
-  WHERE id = p_user_id
-  FOR UPDATE;
-
   SELECT NOT EXISTS (
     SELECT 1
     FROM public.quiz_attempts
@@ -521,12 +553,14 @@ BEGIN
   INSERT INTO public.quiz_attempts (
     user_id, quiz_id, grade, subject, score, total_questions,
     accuracy_pct, stars_earned, duration_seconds, wrong_question_ids,
-    answers_snapshot, academic_year_id, class_section_id, enrollment_id
+    answers_snapshot, academic_year_id, class_section_id, enrollment_id,
+    submission_id
   )
   VALUES (
     p_user_id, p_quiz_id, p_grade, p_subject, p_score, p_total_questions,
     p_accuracy_pct, p_stars_earned, p_duration_seconds, p_wrong_question_ids,
-    p_answers_snapshot, p_academic_year_id, p_class_section_id, p_enrollment_id
+    p_answers_snapshot, p_academic_year_id, p_class_section_id, p_enrollment_id,
+    p_submission_id
   )
   RETURNING * INTO v_attempt;
 
@@ -585,11 +619,11 @@ $$;
 
 REVOKE ALL ON FUNCTION public.record_quiz_attempt(
   UUID, TEXT, SMALLINT, TEXT, INTEGER, INTEGER, NUMERIC, SMALLINT,
-  INTEGER, JSONB, JSONB, UUID, UUID, UUID
+  INTEGER, JSONB, JSONB, UUID, UUID, UUID, UUID
 ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.record_quiz_attempt(
   UUID, TEXT, SMALLINT, TEXT, INTEGER, INTEGER, NUMERIC, SMALLINT,
-  INTEGER, JSONB, JSONB, UUID, UUID, UUID
+  INTEGER, JSONB, JSONB, UUID, UUID, UUID, UUID
 ) TO service_role;
 
 CREATE OR REPLACE FUNCTION public.record_quiz_attempt_batch(
@@ -598,6 +632,7 @@ CREATE OR REPLACE FUNCTION public.record_quiz_attempt_batch(
 )
 RETURNS SETOF public.quiz_attempts
 LANGUAGE plpgsql
+SET search_path = ''
 AS $$
 DECLARE
   v_attempt JSONB;
@@ -616,7 +651,28 @@ BEGIN
     IF jsonb_typeof(v_attempt) IS DISTINCT FROM 'object' THEN
       RAISE EXCEPTION 'Invalid quiz attempt batch item';
     END IF;
+    IF jsonb_typeof(v_attempt->'submission_id') IS DISTINCT FROM 'string'
+      OR btrim(v_attempt->>'submission_id') = ''
+    THEN
+      RAISE EXCEPTION 'Every quiz attempt batch item requires a submission ID';
+    END IF;
+    PERFORM (v_attempt->>'submission_id')::UUID;
+  END LOOP;
 
+  IF EXISTS (
+    SELECT 1
+    FROM jsonb_array_elements(p_attempts) AS item(value)
+    GROUP BY (value->>'submission_id')::UUID
+    HAVING COUNT(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'Duplicate submission ID in quiz attempt batch';
+  END IF;
+
+  FOR v_attempt IN
+    SELECT item.value
+    FROM jsonb_array_elements(p_attempts) WITH ORDINALITY AS item(value, ordinal)
+    ORDER BY item.ordinal
+  LOOP
     RETURN QUERY
     SELECT *
     FROM public.record_quiz_attempt(
@@ -633,7 +689,8 @@ BEGIN
       v_attempt->'answers_snapshot',
       (v_attempt->>'academic_year_id')::UUID,
       (v_attempt->>'class_section_id')::UUID,
-      (v_attempt->>'enrollment_id')::UUID
+      (v_attempt->>'enrollment_id')::UUID,
+      (v_attempt->>'submission_id')::UUID
     );
   END LOOP;
 END;
@@ -655,6 +712,7 @@ CREATE OR REPLACE FUNCTION public.create_student_with_enrollment(
 )
 RETURNS UUID
 LANGUAGE plpgsql
+SET search_path = ''
 AS $$
 DECLARE
   v_user_id UUID;
@@ -855,6 +913,47 @@ REVOKE ALL ON FUNCTION public.create_managed_user(
 GRANT EXECUTE ON FUNCTION public.create_managed_user(
   TEXT, TEXT, TEXT, TEXT, TEXT, UUID, UUID[]
 ) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.delete_quiz_if_unused(p_quiz_id TEXT)
+RETURNS TEXT
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_quiz_id TEXT;
+BEGIN
+  SELECT quiz.id
+  INTO v_quiz_id
+  FROM public.quizzes AS quiz
+  WHERE quiz.id = p_quiz_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN 'not_found';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.quiz_attempts AS attempt
+    WHERE attempt.quiz_id = v_quiz_id
+  ) THEN
+    RETURN 'has_attempts';
+  END IF;
+
+  DELETE FROM public.quiz_assignments
+  WHERE quiz_id = v_quiz_id;
+
+  DELETE FROM public.quizzes
+  WHERE id = v_quiz_id;
+
+  RETURN 'deleted';
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.delete_quiz_if_unused(TEXT)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.delete_quiz_if_unused(TEXT)
+  TO service_role;
 
 CREATE OR REPLACE FUNCTION public.enqueue_student_social_message(
   p_sender_user_id UUID,

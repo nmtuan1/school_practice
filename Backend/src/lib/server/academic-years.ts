@@ -4,6 +4,7 @@ import type {
   StudentEnrollment,
   User,
 } from "@/lib/types";
+import { ApiError } from "./auth";
 import { getSupabase } from "./supabase";
 import { teacherClassAssignments } from "./teacher-scope";
 
@@ -155,6 +156,56 @@ export async function assignQuizToAcademicYearGradeWide(
   if (error) throw new Error(error.message);
 }
 
+export async function assignUnassignedPublishedQuizzes(
+  db: Database,
+  academicYearId: string,
+): Promise<number> {
+  const quizResult = await db
+    .from("quizzes")
+    .select("id, grade")
+    .eq("is_published", true);
+  if (quizResult.error) throw new Error(quizResult.error.message);
+
+  const quizzes = quizResult.data ?? [];
+  if (quizzes.length === 0) return 0;
+
+  const quizIds = quizzes.map((quiz) => String(quiz.id));
+  const assignmentResult = await db
+    .from("quiz_assignments")
+    .select("quiz_id")
+    .eq("academic_year_id", academicYearId)
+    .in("quiz_id", quizIds);
+  if (assignmentResult.error) {
+    throw new Error(assignmentResult.error.message);
+  }
+
+  const assignedQuizIds = new Set(
+    (assignmentResult.data ?? []).map((assignment) =>
+      String(assignment.quiz_id),
+    ),
+  );
+  const assignments = quizzes
+    .filter((quiz) => !assignedQuizIds.has(String(quiz.id)))
+    .map((quiz) => ({
+      academic_year_id: academicYearId,
+      quiz_id: String(quiz.id),
+      grade: Number(quiz.grade),
+      class_section_id: null,
+      is_published: true,
+      available_from: null,
+      available_until: null,
+    }));
+
+  if (assignments.length === 0) return 0;
+
+  const { error } = await db.from("quiz_assignments").upsert(assignments, {
+    onConflict: "academic_year_id,quiz_id,grade,class_section_id",
+    ignoreDuplicates: true,
+  });
+  if (error) throw new Error(error.message);
+  return assignments.length;
+}
+
 export async function resolveStudentAcademicContext(
   db: Database,
   userId: string,
@@ -200,6 +251,20 @@ export async function resolveStudentAcademicContext(
   }
 
   return { academicYear, enrollment, classSection };
+}
+
+export async function requireStudentAcademicContext(
+  db: Database,
+  userId: string,
+): Promise<StudentAcademicContext> {
+  const context = await resolveStudentAcademicContext(db, userId);
+  if (!context) {
+    throw new ApiError(
+      "Chưa cấu hình niên khóa và lớp ghi danh cho tài khoản học sinh.",
+      503,
+    );
+  }
+  return context;
 }
 
 export async function loadAcademicYearData(
@@ -336,30 +401,42 @@ export async function loadAcademicYearData(
   };
 }
 
-export async function assignedQuizIds(
+export async function assignedQuizGrades(
   db: Database,
   context: StudentAcademicContext,
-): Promise<string[] | null> {
+): Promise<Map<string, number>> {
   const result = await db
     .from("quiz_assignments")
     .select(
-      "quiz_id, class_section_id, is_published, available_from, available_until",
+      "quiz_id, grade, class_section_id, is_published, available_from, available_until",
     )
     .eq("academic_year_id", context.academicYear.id)
-    .eq("grade", context.classSection.grade)
     .eq("is_published", true);
 
   if (result.error) {
-    if (isMissingAcademicYearSchema(result.error)) return null;
+    if (
+      result.error.code === "PGRST205" ||
+      result.error.code === "PGRST204" ||
+      result.error.code === "42P01" ||
+      result.error.code === "42703" ||
+      (typeof result.error.message === "string" &&
+        result.error.message.includes("quiz_assignments"))
+    ) {
+      throw new ApiError(
+        "Chưa cấu hình phân công bộ đề cho học sinh.",
+        503,
+      );
+    }
     throw new Error(result.error.message);
   }
 
   const now = Date.now();
-  return (result.data ?? [])
+  const activeAssignments = (result.data ?? [])
     .filter(
       (row) =>
         row.class_section_id === null ||
-        row.class_section_id === context.classSection.id,
+        (row.class_section_id === context.classSection.id &&
+          Number(row.grade) === context.classSection.grade),
     )
     .filter((row) => {
       const availableFrom = row.available_from
@@ -372,6 +449,21 @@ export async function assignedQuizIds(
         (availableFrom === null || availableFrom <= now) &&
         (availableUntil === null || availableUntil >= now)
       );
-    })
-    .map((row) => String(row.quiz_id));
+    });
+  const gradesByQuiz = new Map<string, number>();
+  const conflictingQuizIds = new Set<string>();
+  for (const assignment of activeAssignments) {
+    const quizId = String(assignment.quiz_id);
+    const grade = Number(assignment.grade);
+    const existingGrade = gradesByQuiz.get(quizId);
+    if (existingGrade !== undefined && existingGrade !== grade) {
+      conflictingQuizIds.add(quizId);
+    } else {
+      gradesByQuiz.set(quizId, grade);
+    }
+  }
+  for (const quizId of conflictingQuizIds) {
+    gradesByQuiz.delete(quizId);
+  }
+  return gradesByQuiz;
 }

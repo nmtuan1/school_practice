@@ -5,15 +5,19 @@ import {
   readJson,
 } from "@/lib/server/auth";
 import {
-  assignedQuizIds,
-  resolveStudentAcademicContext,
+  assignedQuizGrades,
+  requireStudentAcademicContext,
 } from "@/lib/server/academic-years";
 import { settingsFromRows, toAttempt, toQuiz } from "@/lib/server/models";
 import { isCorrectQuizAnswer } from "@/lib/server/quiz-answers";
 import { getSupabase } from "@/lib/server/supabase";
 import { accuracyOf, starsForAccuracy } from "@/lib/scoring";
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 interface BatchAttemptDraft {
+  submissionId: string;
   quizId: string;
   questionIds: string[];
   answersSnapshot: Record<string, string>;
@@ -24,6 +28,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function throwAttemptRpcError(error: { code?: string; message: string }): never {
+  if (
+    error.code === "P0001" &&
+    error.message.includes("Submission ID already used for a different quiz")
+  ) {
+    throw new ApiError(
+      "Mã gửi kết quả này đã được dùng cho một bộ đề khác.",
+      409,
+    );
+  }
+  throw new Error(`Không thể lưu kết quả vào cơ sở dữ liệu: ${error.message}`);
+}
+
 function parseBatchAttemptDrafts(value: unknown): BatchAttemptDraft[] {
   if (!Array.isArray(value) || value.length === 0) {
     throw new ApiError("Không có kết quả làm bài để lưu.", 400);
@@ -32,6 +49,8 @@ function parseBatchAttemptDrafts(value: unknown): BatchAttemptDraft[] {
   const drafts = value.map((item): BatchAttemptDraft => {
     if (
       !isRecord(item) ||
+      typeof item.submissionId !== "string" ||
+      !UUID_PATTERN.test(item.submissionId) ||
       typeof item.quizId !== "string" ||
       !item.quizId.trim() ||
       !Array.isArray(item.questionIds) ||
@@ -62,6 +81,7 @@ function parseBatchAttemptDrafts(value: unknown): BatchAttemptDraft[] {
     }
 
     return {
+      submissionId: item.submissionId.toLowerCase(),
       quizId: item.quizId,
       questionIds: item.questionIds,
       answersSnapshot,
@@ -71,6 +91,11 @@ function parseBatchAttemptDrafts(value: unknown): BatchAttemptDraft[] {
 
   if (new Set(drafts.map((draft) => draft.quizId)).size !== drafts.length) {
     throw new ApiError("Danh sách bộ đề làm bài bị trùng.", 400);
+  }
+  if (
+    new Set(drafts.map((draft) => draft.submissionId)).size !== drafts.length
+  ) {
+    throw new ApiError("Mã gửi kết quả trong lô không được trùng nhau.", 400);
   }
   return drafts;
 }
@@ -88,11 +113,8 @@ export async function POST(request: Request) {
     }
     const drafts = parseBatchAttemptDrafts(body.attempts);
     const db = getSupabase();
-    const studentContext = await resolveStudentAcademicContext(db, user.id);
-    const currentGrade = studentContext?.classSection.grade ?? user.grade;
-    const assignedIds = studentContext
-      ? await assignedQuizIds(db, studentContext)
-      : null;
+    const studentContext = await requireStudentAcademicContext(db, user.id);
+    const assignedGrades = await assignedQuizGrades(db, studentContext);
     const quizIds = drafts.map((draft) => draft.quizId);
     const [quizResult, settingsResult] = await Promise.all([
       db
@@ -117,13 +139,7 @@ export async function POST(request: Request) {
       if (!quiz) {
         throw new ApiError("Không tìm thấy một trong các bộ đề đã phát hành.", 404);
       }
-      if (quiz.grade !== currentGrade) {
-        throw new ApiError(
-          "Một trong các bộ đề không thuộc khối lớp của tài khoản.",
-          403,
-        );
-      }
-      if (assignedIds !== null && !assignedIds.includes(quiz.id)) {
+      if (assignedGrades.get(quiz.id) !== quiz.grade) {
         throw new ApiError("Một trong các bộ đề chưa được gán cho niên khóa này.", 403);
       }
       if (
@@ -154,6 +170,7 @@ export async function POST(request: Request) {
       const accuracyPct = accuracyOf(score, questions.length);
 
       return {
+        submissionId: draft.submissionId,
         quiz,
         questionCount: questions.length,
         score,
@@ -166,6 +183,7 @@ export async function POST(request: Request) {
     });
 
     const rpcAttempts = attempts.map((attempt) => ({
+      submission_id: attempt.submissionId,
       quiz_id: attempt.quiz.id,
       grade: attempt.quiz.grade,
       subject: attempt.quiz.subject,
@@ -195,7 +213,7 @@ export async function POST(request: Request) {
       batchResult.error?.code === "42883"
     ) {
       console.warn(
-        "RPC record_quiz_attempt_batch chưa được triển khai; đang lưu từng kết quả. Áp dụng migration 20261227_batch_quiz_attempts.sql để bật lưu theo lô.",
+        "RPC record_quiz_attempt_batch chưa được triển khai; đang lưu từng kết quả qua RPC đơn.",
         batchResult.error.message,
       );
       rows = [];
@@ -215,11 +233,10 @@ export async function POST(request: Request) {
           p_academic_year_id: attempt.academic_year_id,
           p_class_section_id: attempt.class_section_id,
           p_enrollment_id: attempt.enrollment_id,
+          p_submission_id: attempt.submission_id,
         });
         if (result.error) {
-          throw new Error(
-            `Không thể lưu kết quả vào cơ sở dữ liệu: ${result.error.message}`,
-          );
+          throwAttemptRpcError(result.error);
         }
         const row = Array.isArray(result.data) ? result.data[0] : result.data;
         if (!row) {
@@ -228,9 +245,7 @@ export async function POST(request: Request) {
         rows.push(row);
       }
     } else if (batchResult.error) {
-      throw new Error(
-        `Không thể lưu kết quả vào cơ sở dữ liệu: ${batchResult.error.message}`,
-      );
+      throwAttemptRpcError(batchResult.error);
     }
 
     if (rows.length !== attempts.length) {

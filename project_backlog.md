@@ -42,7 +42,7 @@ Backlog này theo dõi các action items từ project review. Mỗi work item c�
 
 ## RBAC-02 — Giới hạn rollover cho Admin và yêu cầu opt-in rõ ràng
 
-- **Status:** Not started
+- **Status:** In progress
 - **Owner:** TBD
 - **PR:** TBD
 - **Description:** Bảo vệ API rollover khỏi Teacher; thay mặc định phá hủy/ảnh hưởng rộng thành opt-in. Hành vi database RPC và API phải nhất quán.
@@ -52,6 +52,7 @@ Backlog này theo dõi các action items từ project review. Mỗi work item c�
   - Thiếu `setTargetCurrent` được hiểu là `false`; chỉ `true` mới đổi niên khóa hiện tại.
   - RPC có default `false` hoặc caller bắt buộc truyền giá trị tường minh, theo cách bảo đảm không còn default `true`.
   - UI gửi lựa chọn tường minh và mô tả rõ tác động trước khi thực hiện.
+  - **Implementation note:** API và migration rollover hiện hiểu thiếu hai cờ là `false`; còn cần cập nhật lựa chọn mặc định ở UI để hoàn tất opt-in xuyên suốt.
   - Có test API/RPC cho giá trị thiếu, `false`, `true` và quyền Teacher.
 
 ## RBAC-03 — Enforce ownership đề của Teacher
@@ -105,22 +106,26 @@ Backlog này theo dõi các action items từ project review. Mỗi work item c�
 
 ## DATA-01 — Thêm idempotency cho submit một đề
 
-- **Status:** Not started
+- **Status:** In progress
 - **Owner:** TBD
 - **PR:** TBD
 - **Description:** Thêm `submission_id` vào `quiz_attempts` và submit API đơn. Dùng unique scope `(user_id, submission_id)` để retry sau timeout/mất mạng không tạo lượt làm hoặc cộng sao lần nữa.
 - **DoD:**
   - Có migration thêm cột `submission_id` nullable cho dữ liệu cũ và tạo unique index/constraint phù hợp trên `(user_id, submission_id)`.
-  - Submit mới bắt buộc có `submission_id` hợp lệ; các bản ghi cũ vẫn đọc được.
+  - Submit mới bắt buộc có `submission_id` hợp lệ; frontend giữ khóa qua lần tải lại để retry sau timeout; các bản ghi cũ vẫn đọc được.
   - RPC nhận và lưu `submission_id`.
   - Submit lần đầu tạo đúng một attempt và cập nhật điểm/sao/progress đúng một lần.
   - Retry cùng user/key/quiz trả lại attempt đã lưu mà không cộng điểm/sao/progress lần nữa.
   - Tái sử dụng cùng key cho quiz khác của cùng user bị từ chối rõ ràng.
   - Có test migration/RPC/API cho lần đầu, retry, xung đột quiz và dữ liệu cũ.
+  - Phần code/API đã triển khai; lần kiểm tra gần nhất toàn backend đạt 16 files / 57 tests, TypeScript backend/frontend và ESLint các file liên quan đều pass.
+  - **Đã xác nhận:** người dùng chạy migration; cột `submission_id` và unique index hiện diện trên database.
+  - **Đã xác nhận thủ công trên local:** retry submit đơn không tăng lượt làm/sao; dùng lại key cho quiz khác trả `409 Conflict`.
+  - **Còn lại:** chưa xác nhận trực tiếp việc đọc các attempt cũ không có `submission_id`.
 
 ## DATA-02 — Bảo đảm idempotency khi submit đồng thời và retry trong batch
 
-- **Status:** Not started
+- **Status:** In progress
 - **Owner:** TBD
 - **PR:** TBD
 - **Description:** Dùng cùng cơ chế `submission_id` cho `record_quiz_attempt_batch`. Mỗi item có key riêng. Xử lý race condition ở database và đảm bảo response có đúng attempt mới hoặc cũ theo từng item.
@@ -132,24 +137,31 @@ Backlog này theo dõi các action items từ project review. Mỗi work item c�
   - Nếu item dùng key cũ cho quiz khác, request bị từ chối theo quy tắc đã chốt.
   - API vẫn đồng bộ `quiz_tracking_sessions` và `quiz_reminders` cho các attempt cũ được trả về do idempotent hit.
   - Có test cho batch mới, retry toàn batch, retry hỗn hợp, key trùng trong batch và concurrent retry.
+  - Phần API/frontend/schema đã triển khai; backend 16 files / 57 tests, TypeScript backend/frontend và ESLint các file liên quan đều pass.
+  - **Đã xác nhận:** cả `submission_id` column, unique index và batch RPC đều hiện diện trên database.
+  - **Đã xác nhận thủ công trên local:** retry batch không tăng lượt làm/sao; key trùng trong cùng batch bị từ chối `400 Bad Request`.
+  - **Còn lại:** chưa kiểm tra retry batch hỗn hợp và concurrent retry; người dùng đồng ý tạm chốt kiểm thử tuần tự.
 
 ## DATA-03 — Fail-closed cho assignment và visibility
 
-- **Status:** Not started
+- **Status:** Done
 - **Owner:** TBD
 - **PR:** TBD
 - **Description:** Không được coi thiếu schema/query assignment là cho phép xem hoặc submit mọi đề. Kiểm tra nhất quán cả khối và lớp/niên khóa; không bỏ qua assignment khi quiz grade khác current grade.
 - **DoD:**
   - Lỗi thiếu bảng/cột assignment không dẫn tới mở toàn bộ nội dung cho học sinh.
-  - `assignedQuizIds()` phân biệt rõ trường hợp schema không khả dụng với danh sách assignment hợp lệ rỗng.
-  - Quy tắc visibility không trả về đề ngoài khối hiện tại chỉ vì grade khác current grade.
+  - `assignedQuizGrades()` phân biệt rõ trường hợp schema không khả dụng với danh sách assignment hợp lệ rỗng.
+  - Assignment chỉ cấp quyền với quiz có grade trùng grade của assignment; assignment theo lớp còn phải khớp lớp và grade ghi nhận của lớp đó.
+  - Quy tắc visibility chỉ trả về quiz đang được gán trong niên khóa hiện tại, không dựa riêng vào danh sách grade/môn được bật.
   - API bootstrap, submit đơn và submit batch áp dụng cùng nguyên tắc fail-closed.
-  - Thông báo lỗi/empty state không gây hiểu nhầm rằng đề đã được gán.
+  - Thiếu cấu hình/schema trả về lỗi API tường minh, không giả dạng thành trạng thái thành công hoặc assignment rỗng hợp lệ.
   - Có test cho assignment hợp lệ, không có assignment, thiếu schema, sai khối, sai lớp và ngoài thời gian phát hành.
+  - `npm test` (14 files / 48 tests) và ESLint các file liên quan pass.
+  - `tsc --noEmit` vẫn bị chặn bởi lỗi route validator dưới `.next/types` và signature của route xóa quiz đang thay đổi trong worktree; cần xác minh lại sau khi hoàn tất work item xóa quiz.
 
 ## DATA-04 — SQL hardening cho RPC nhạy cảm
 
-- **Status:** Not started
+- **Status:** In progress — migration và schema baseline đã cập nhật; cần áp dụng/xác minh trên Supabase.
 - **Owner:** TBD
 - **PR:** TBD
 - **Description:** Thêm migration hardening cho RPC nhạy cảm, đặc biệt rollover và các hàm `SECURITY DEFINER`. Chỉ cấp execute cho `service_role`, dùng `search_path` tường minh.
@@ -159,7 +171,9 @@ Backlog này theo dõi các action items từ project review. Mỗi work item c�
   - Chỉ grant quyền cần thiết cho `service_role`.
   - Mọi function `SECURITY DEFINER` có `SET search_path` an toàn và tham chiếu schema rõ ràng khi cần.
   - Migration chạy được trên schema hiện tại và có thể áp dụng lặp theo chuẩn migration của dự án.
-  - Có kiểm tra quyền thực thi sau migration; không làm hỏng lời gọi hợp lệ từ backend.
+  - Migration có khối kiểm tra quyền thực thi, `search_path` và quyền của `service_role`; cần xác nhận khối này chạy thành công trên Supabase.
+  - Chưa xác nhận lời gọi hợp lệ từ backend sau khi áp dụng migration.
+  - **Dependency note:** `rollover_student_enrollments` phải được tạo trước; nếu chưa có, chạy `20261216_academic_year_rollover.sql` rồi chạy lại migration hardening.
 
 ---
 
