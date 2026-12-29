@@ -13,7 +13,7 @@ export async function PATCH(
   context: { params: Promise<{ quizId: string }> },
 ) {
   try {
-    await staffUser();
+    const staff = await staffUser();
     const { quizId } = await context.params;
     const body = await readJson(request);
     if (
@@ -30,6 +30,16 @@ export async function PATCH(
 
     const questions = validateQuizQuestions(body.questions);
     const db = getSupabase();
+    const { data: existingQuiz, error: existingQuizError } = await db
+      .from("quizzes")
+      .select("id, created_by")
+      .eq("id", quizId)
+      .maybeSingle();
+    if (existingQuizError) throw new Error(existingQuizError.message);
+    if (!existingQuiz) throw new ApiError("Không tìm thấy bộ đề.", 404);
+    if (staff.role === "teacher" && existingQuiz.created_by !== staff.id) {
+      throw new ApiError("Bạn không sở hữu bộ đề này.", 403);
+    }
     const { data, error } = await db
       .from("quizzes")
       .update({
@@ -59,9 +69,19 @@ export async function DELETE(
   context: { params: Promise<{ quizId: string }> },
 ) {
   try {
-    await staffUser();
+    const staff = await staffUser();
     const { quizId } = await context.params;
     const db = getSupabase();
+    const { data: existingQuiz, error: existingQuizError } = await db
+      .from("quizzes")
+      .select("id, created_by")
+      .eq("id", quizId)
+      .maybeSingle();
+    if (existingQuizError) throw new Error(existingQuizError.message);
+    if (!existingQuiz) throw new ApiError("Không tìm thấy bộ đề.", 404);
+    if (staff.role === "teacher" && existingQuiz.created_by !== staff.id) {
+      throw new ApiError("Bạn không sở hữu bộ đề này.", 403);
+    }
 
     const { data: attempt, error: attemptError } = await db
       .from("quiz_attempts")

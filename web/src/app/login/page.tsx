@@ -42,7 +42,13 @@ export default function LoginPage() {
             : "Chào bé, vào học thôi!",
         "success",
       );
-      router.push(isStaff ? "/admin/settings" : "/dashboard");
+      router.push(
+        result.mustChangePassword
+          ? "/profile"
+          : isStaff
+            ? "/admin/settings"
+            : "/dashboard",
+      );
     } finally {
       setSubmitting(false);
     }

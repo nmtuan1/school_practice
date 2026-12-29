@@ -1,9 +1,10 @@
-import { errorResponse, staffUser } from "@/lib/server/auth";
+import { ApiError, errorResponse, staffUser } from "@/lib/server/auth";
 import {
   buildQuizTrackingStudent,
   isMissingProgressColumnError,
 } from "@/lib/server/quiz-tracking";
 import { getSupabase } from "@/lib/server/supabase";
+import { teacherQuizClassSectionIds } from "@/lib/server/teacher-scope";
 
 interface TrackingComment {
   id: string;
@@ -55,7 +56,7 @@ async function loadTrackingSessions(
 
 export async function GET(request: Request) {
   try {
-    await staffUser();
+    const staff = await staffUser();
     const quizId = new URL(request.url).searchParams.get("quizId")?.trim();
     if (!quizId) {
       return Response.json(
@@ -78,22 +79,48 @@ export async function GET(request: Request) {
       );
     }
 
-    const [
-      studentsResult,
-      attemptsResult,
-      sessionsResult,
-      remindersResult,
-    ] = await Promise.all([
-      db
+    let teacherStudentIds: string[] | null = null;
+    if (staff.role === "teacher") {
+      const sectionIds = await teacherQuizClassSectionIds(
+        db,
+        staff.id,
+        quizId,
+        Number(quiz.grade),
+      );
+      if (sectionIds.length === 0) {
+        throw new ApiError("Bộ đề không được gán cho lớp bạn phụ trách.", 403);
+      }
+      const { data: enrollments, error: enrollmentError } = await db
+        .from("student_enrollments")
+        .select("user_id")
+        .in("class_section_id", sectionIds);
+      if (enrollmentError) throw new Error(enrollmentError.message);
+      teacherStudentIds = [
+        ...new Set((enrollments ?? []).map((row) => String(row.user_id))),
+      ];
+    }
+
+    const studentQuery = async () => {
+      if (teacherStudentIds?.length === 0) return { data: [], error: null };
+      let query = db
         .from("users")
         .select(
           "id, full_name, username, grade, class_name, avatar_icon, is_active",
         )
         .eq("role", "student")
         .eq("grade", Number(quiz.grade))
-        .eq("is_active", true)
-        .order("class_name")
-        .order("full_name"),
+        .eq("is_active", true);
+      if (teacherStudentIds) query = query.in("id", teacherStudentIds);
+      return query.order("class_name").order("full_name");
+    };
+
+    const [
+      studentsResult,
+      attemptsResult,
+      sessionsResult,
+      remindersResult,
+    ] = await Promise.all([
+      studentQuery(),
       db
         .from("quiz_attempts")
         .select(
@@ -119,23 +146,31 @@ export async function GET(request: Request) {
       string,
       (typeof attemptsResult.data)[number]
     >();
+    const visibleStudentIds = new Set(
+      (studentsResult.data ?? []).map((student) => String(student.id)),
+    );
     for (const attempt of attemptsResult.data ?? []) {
       const studentId = String(attempt.user_id);
-      if (!latestAttempts.has(studentId)) {
+      if (visibleStudentIds.has(studentId) && !latestAttempts.has(studentId)) {
         latestAttempts.set(studentId, attempt);
       }
     }
     const sessions = new Map(
-      (sessionsResult.data ?? []).map((session) => [
-        String(session.user_id),
-        session,
-      ]),
+      (sessionsResult.data ?? [])
+        .filter((session) =>
+          visibleStudentIds.has(String(session.user_id)),
+        )
+        .map((session) => [String(session.user_id), session]),
     );
     const remindedStudentIds = new Set(
       (remindersError?.code === "PGRST205"
         ? []
         : (remindersResult.data ?? [])
-      ).map((reminder) => String(reminder.student_id)),
+      )
+        .filter((reminder) =>
+          visibleStudentIds.has(String(reminder.student_id)),
+        )
+        .map((reminder) => String(reminder.student_id)),
     );
     const studentIds = (studentsResult.data ?? []).map((student) =>
       String(student.id),

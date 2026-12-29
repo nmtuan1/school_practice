@@ -12,6 +12,10 @@ import {
 } from "@/lib/server/student-social";
 import { getSupabase } from "@/lib/server/supabase";
 import { isStaffRole } from "@/lib/types";
+import {
+  assertTeacherStudentAccess,
+  teacherClassAssignments,
+} from "@/lib/server/teacher-scope";
 
 function onlineCutoff(): string {
   return new Date(
@@ -42,6 +46,7 @@ export async function POST(request: Request) {
 
     const db = getSupabase();
     let senderIdentity: StudentSocialIdentity;
+    let teacherPreviewSectionIds: string[] | null = null;
     if (user.role === "student") {
       if (previewStudentId) {
         throw new ApiError("Học sinh không thể dùng chế độ xem thử.", 403);
@@ -69,6 +74,33 @@ export async function POST(request: Request) {
         throw new ApiError("Không tìm thấy học sinh đang được xem.", 404);
       }
 
+      await assertTeacherStudentAccess(db, user, previewStudentId);
+      if (user.role === "teacher") {
+        const assignments = await teacherClassAssignments(db, user.id);
+        const sectionIds = assignments.map(
+          (assignment) => assignment.classSectionId,
+        );
+        const { data: previewEnrollments, error: previewEnrollmentError } =
+          await db
+            .from("student_enrollments")
+            .select("class_section_id")
+            .eq("user_id", previewStudentId)
+            .in("class_section_id", sectionIds);
+        if (previewEnrollmentError) {
+          throw new Error(previewEnrollmentError.message);
+        }
+        teacherPreviewSectionIds = [
+          ...new Set(
+            (previewEnrollments ?? []).map((row) =>
+              String(row.class_section_id),
+            ),
+          ),
+        ];
+        if (teacherPreviewSectionIds.length === 0) {
+          throw new ApiError("Không tìm thấy học sinh trong lớp được phân công.", 404);
+        }
+      }
+
       senderIdentity = {
         role: String(previewStudent.role),
         grade: Number(previewStudent.grade),
@@ -93,6 +125,23 @@ export async function POST(request: Request) {
       })
     ) {
       throw new ApiError("Chỉ có thể nhắn cho học sinh đang học cùng lớp.", 404);
+    }
+    if (teacherPreviewSectionIds) {
+      const { data: recipientEnrollments, error: recipientEnrollmentError } =
+        await db
+          .from("student_enrollments")
+          .select("class_section_id")
+          .eq("user_id", recipientId)
+          .in("class_section_id", teacherPreviewSectionIds);
+      if (recipientEnrollmentError) {
+        throw new Error(recipientEnrollmentError.message);
+      }
+      if (!recipientEnrollments?.length) {
+        throw new ApiError(
+          "Chỉ có thể nhắn cho học sinh cùng lớp được phân công.",
+          404,
+        );
+      }
     }
 
     const { data: recipientSessions, error: presenceError } = await db

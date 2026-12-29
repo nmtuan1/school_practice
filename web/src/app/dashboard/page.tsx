@@ -286,6 +286,37 @@ function DashboardContent() {
         ),
     [classSections, selectedAcademicYearId, staffSelectedGrade],
   );
+  const availableStaffGrades = useMemo(
+    () =>
+      currentUser?.role === "teacher"
+        ? [
+            ...new Set(
+              classSections
+                .filter(
+                  (section) =>
+                    section.academicYearId === selectedAcademicYearId,
+                )
+                .map((section) => section.grade),
+            ),
+          ].sort((first, second) => first - second)
+        : ALL_GRADES,
+    [classSections, currentUser?.role, selectedAcademicYearId],
+  );
+
+  useEffect(() => {
+    if (
+      currentUser?.role === "teacher" &&
+      availableStaffGrades.length > 0 &&
+      !availableStaffGrades.includes(staffSelectedGrade)
+    ) {
+      selectStaffGrade(availableStaffGrades[0]);
+    }
+  }, [
+    availableStaffGrades,
+    currentUser?.role,
+    selectStaffGrade,
+    staffSelectedGrade,
+  ]);
 
   const staffClassSection = staffClassSections.find(
     (section) => section.id === staffClassSectionId,
@@ -578,7 +609,7 @@ function DashboardContent() {
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-[14px] font-black text-indigo-950">
-                Cô giáo nhắc con làm bài
+                Giáo viên nhắc con làm bài
               </p>
               <p className="mt-0.5 text-[13px] font-semibold text-indigo-900/75">
                 {quiz && subject
@@ -624,12 +655,18 @@ function DashboardContent() {
         <StudentSocialPanel />
       ) : null}
 
-      <ClassLeaderboards
-        grade={viewGrade}
-        className={
-          selectedStudent?.className ?? currentUser?.className ?? "1A"
-        }
-      />
+      {currentUser?.role === "student" ? (
+        <ClassLeaderboards
+          grade={viewGrade}
+          className={currentUser.className}
+        />
+      ) : staffClassSection ? (
+        <ClassLeaderboards
+          grade={staffClassSection.grade}
+          className={staffClassSection.className}
+          academicYearId={staffClassSection.academicYearId}
+        />
+      ) : null}
 
       <div className="flex items-center gap-2 rounded-[20px] bg-sheet px-3.5 py-3 md:gap-5 md:px-5 md:py-3.5">
         <span className="shrink-0 text-[12.5px] font-extrabold text-ink/55">
@@ -649,7 +686,7 @@ function DashboardContent() {
           className="flex min-w-0 flex-1 gap-2 overflow-x-scroll pb-3"
           aria-label="Chọn khối lớp"
         >
-          {ALL_GRADES.map((grade) => {
+          {availableStaffGrades.map((grade) => {
             const isCurrentGrade = grade === currentGrade;
             const content = (
               <>

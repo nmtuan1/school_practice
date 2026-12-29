@@ -1,6 +1,7 @@
+import { randomBytes } from "node:crypto";
 import { hash } from "bcryptjs";
 import {
-  staffUser,
+  adminUser,
   ApiError,
   errorResponse,
   readJson,
@@ -9,7 +10,7 @@ import { getSupabase } from "@/lib/server/supabase";
 
 export async function POST(request: Request) {
   try {
-    await staffUser();
+    await adminUser();
     const body = (await readJson(request)) as {
       fullName?: unknown;
       username?: unknown;
@@ -38,11 +39,12 @@ export async function POST(request: Request) {
       throw new ApiError("Thông tin học sinh chưa hợp lệ.", 400);
     }
 
+    const temporaryPassword = randomBytes(12).toString("hex");
     const { error } = await getSupabase().rpc(
       "create_student_with_enrollment",
       {
         p_username: body.username.trim().toLowerCase(),
-        p_password_hash: await hash("123456", 12),
+        p_password_hash: await hash(temporaryPassword, 12),
         p_full_name: body.fullName.trim(),
         p_avatar_icon: body.avatarIcon,
         p_grade: body.grade,
@@ -54,7 +56,7 @@ export async function POST(request: Request) {
       throw new ApiError("Tên đăng nhập này đã được dùng.", 409);
     }
     if (error) throw new Error(`Không thể thêm học sinh: ${error.message}`);
-    return Response.json({ ok: true }, { status: 201 });
+    return Response.json({ temporaryPassword }, { status: 201 });
   } catch (error) {
     return errorResponse(error);
   }

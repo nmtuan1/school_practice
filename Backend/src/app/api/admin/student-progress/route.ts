@@ -1,5 +1,6 @@
 import { errorResponse, staffUser } from "@/lib/server/auth";
 import { getSupabase } from "@/lib/server/supabase";
+import { teacherStudentIds } from "@/lib/server/teacher-scope";
 import {
   aggregateStudentAttempts,
   summarizeStudentActivity,
@@ -9,16 +10,22 @@ import {
 
 const ATTEMPT_PAGE_SIZE = 1000;
 
-async function loadStudentProgress(db: ReturnType<typeof getSupabase>) {
+async function loadStudentProgress(
+  db: ReturnType<typeof getSupabase>,
+  studentIds: string[] | null,
+) {
+  if (studentIds?.length === 0) return [];
   const progress = [];
   let offset = 0;
 
   while (true) {
-    const { data, error } = await db
+    let query = db
       .from("user_subject_progress")
       .select(
         "user_id, grade, subject, attempts_count, completed_quizzes_count, best_accuracy_pct, stars_earned, last_practiced_at",
-      )
+      );
+    if (studentIds) query = query.in("user_id", studentIds);
+    const { data, error } = await query
       .order("user_id")
       .order("grade")
       .order("subject")
@@ -47,14 +54,20 @@ async function loadStudentProgress(db: ReturnType<typeof getSupabase>) {
   return progress;
 }
 
-async function loadStudentActivity(db: ReturnType<typeof getSupabase>) {
+async function loadStudentActivity(
+  db: ReturnType<typeof getSupabase>,
+  studentIds: string[] | null,
+) {
+  if (studentIds?.length === 0) return [];
   const accumulator: StudentActivityAccumulator = new Map();
   let offset = 0;
 
   while (true) {
-    const { data, error } = await db
+    let query = db
       .from("quiz_attempts")
-      .select("user_id, quiz_id, score, total_questions")
+      .select("user_id, quiz_id, score, total_questions");
+    if (studentIds) query = query.in("user_id", studentIds);
+    const { data, error } = await query
       .order("id")
       .range(offset, offset + ATTEMPT_PAGE_SIZE - 1);
     if (error) throw new Error(error.message);
@@ -70,11 +83,15 @@ async function loadStudentActivity(db: ReturnType<typeof getSupabase>) {
 
 export async function GET() {
   try {
-    await staffUser();
+    const staff = await staffUser();
     const db = getSupabase();
+    const studentIds =
+      staff.role === "teacher"
+        ? await teacherStudentIds(db, staff.id)
+        : null;
     const [progress, activity] = await Promise.all([
-      loadStudentProgress(db),
-      loadStudentActivity(db),
+      loadStudentProgress(db, studentIds),
+      loadStudentActivity(db, studentIds),
     ]);
 
     return Response.json({ progress, activity });

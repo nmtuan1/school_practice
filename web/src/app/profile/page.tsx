@@ -162,7 +162,10 @@ function ProfileContent() {
               fullWidth
               className="mt-3"
               onClick={saveAvatar}
-              disabled={avatar === currentUser?.avatarIcon}
+              disabled={
+                avatar === currentUser?.avatarIcon ||
+                currentUser?.mustChangePassword
+              }
             >
               <Save size={16} strokeWidth={2.5} />
               Lưu ảnh đại diện
@@ -215,7 +218,7 @@ function ProfileContent() {
 
             {currentUser?.mustChangePassword ? (
               <Helper tone="error">
-                Tài khoản này đang dùng mật khẩu tạm do thầy cô cấp.
+                Bạn cần đổi mật khẩu tạm do Admin cấp trước khi tiếp tục sử dụng ứng dụng.
               </Helper>
             ) : null}
           </form>

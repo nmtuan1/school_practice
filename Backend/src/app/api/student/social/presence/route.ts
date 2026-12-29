@@ -10,6 +10,10 @@ import {
 } from "@/lib/server/student-social";
 import { getSupabase } from "@/lib/server/supabase";
 import { isStaffRole } from "@/lib/types";
+import {
+  assertTeacherStudentAccess,
+  teacherClassAssignments,
+} from "@/lib/server/teacher-scope";
 
 function requireStudent(role: string): void {
   if (role !== "student") {
@@ -34,6 +38,7 @@ export async function GET(request: Request) {
       grade: user.grade,
       className: user.className,
     };
+    let teacherClassmateIds: string[] | null = null;
 
     if (user.role === "student") {
       if (previewStudentId) {
@@ -59,6 +64,44 @@ export async function GET(request: Request) {
         throw new ApiError("Không tìm thấy học sinh đang được xem.", 404);
       }
 
+      const db = getSupabase();
+      await assertTeacherStudentAccess(db, user, String(previewStudent.id));
+      if (user.role === "teacher") {
+        const assignments = await teacherClassAssignments(db, user.id);
+        const assignedSectionIds = assignments.map(
+          (assignment) => assignment.classSectionId,
+        );
+        const { data: previewEnrollments, error: previewEnrollmentError } =
+          await db
+            .from("student_enrollments")
+            .select("class_section_id")
+            .eq("user_id", String(previewStudent.id))
+            .in("class_section_id", assignedSectionIds);
+        if (previewEnrollmentError) {
+          throw new Error(previewEnrollmentError.message);
+        }
+        const previewSectionIds = [
+          ...new Set(
+            (previewEnrollments ?? []).map((row) =>
+              String(row.class_section_id),
+            ),
+          ),
+        ];
+        if (previewSectionIds.length === 0) {
+          throw new ApiError("Không tìm thấy học sinh trong lớp được phân công.", 404);
+        }
+        const { data: peerEnrollments, error: peerEnrollmentError } = await db
+          .from("student_enrollments")
+          .select("user_id")
+          .in("class_section_id", previewSectionIds);
+        if (peerEnrollmentError) throw new Error(peerEnrollmentError.message);
+        teacherClassmateIds = [
+          ...new Set(
+            (peerEnrollments ?? []).map((row) => String(row.user_id)),
+          ),
+        ];
+      }
+
       viewStudent = {
         id: String(previewStudent.id),
         grade: Number(previewStudent.grade),
@@ -67,15 +110,22 @@ export async function GET(request: Request) {
     }
 
     const db = getSupabase();
-    const { data: classmates, error: classmatesError } = await db
+    let classmatesQuery = db
       .from("users")
       .select("id, full_name, avatar_icon")
       .eq("role", "student")
       .eq("is_active", true)
       .eq("grade", viewStudent.grade)
       .eq("class_name", viewStudent.className)
-      .neq("id", viewStudent.id)
-      .order("full_name");
+      .neq("id", viewStudent.id);
+    if (teacherClassmateIds) {
+      if (teacherClassmateIds.length === 0) {
+        return Response.json({ students: [] });
+      }
+      classmatesQuery = classmatesQuery.in("id", teacherClassmateIds);
+    }
+    const { data: classmates, error: classmatesError } =
+      await classmatesQuery.order("full_name");
     if (classmatesError) throw new Error(classmatesError.message);
 
     const rows = classmates ?? [];

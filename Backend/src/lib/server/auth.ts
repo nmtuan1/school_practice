@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
-import { isStaffRole, type User } from "@/lib/types";
+import { isStaffRole, type User } from "../types";
 import { getSupabase } from "./supabase";
 
 export const SESSION_COOKIE = "hocvui_session";
@@ -110,7 +110,9 @@ export function toUser(row: Record<string, unknown>): User {
   };
 }
 
-export async function currentUser(): Promise<User> {
+export async function currentUser(
+  allowTemporaryPassword = false,
+): Promise<User> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;
   const session = token ? verifySession(token) : null;
@@ -128,12 +130,27 @@ export async function currentUser(): Promise<User> {
   if (!data || !data.is_active) {
     throw new ApiError("Tài khoản không tồn tại hoặc đang bị khóa.", 401);
   }
-  return toUser(data);
+  const user = toUser(data);
+  if (user.mustChangePassword && !allowTemporaryPassword) {
+    throw new ApiError(
+      "Bạn cần đổi mật khẩu tạm trước khi tiếp tục sử dụng ứng dụng.",
+      403,
+    );
+  }
+  return user;
 }
 
 export async function staffUser(): Promise<User> {
   const user = await currentUser();
   if (!isStaffRole(user.role)) {
+    throw new ApiError("Bạn không có quyền thực hiện thao tác này.", 403);
+  }
+  return user;
+}
+
+export async function adminUser(): Promise<User> {
+  const user = await currentUser();
+  if (user.role !== "admin") {
     throw new ApiError("Bạn không có quyền thực hiện thao tác này.", 403);
   }
   return user;

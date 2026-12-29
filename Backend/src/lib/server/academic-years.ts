@@ -2,8 +2,10 @@ import type {
   AcademicYear,
   ClassSection,
   StudentEnrollment,
+  User,
 } from "@/lib/types";
 import { getSupabase } from "./supabase";
+import { teacherClassAssignments } from "./teacher-scope";
 
 type Database = ReturnType<typeof getSupabase>;
 
@@ -204,6 +206,7 @@ export async function loadAcademicYearData(
   db: Database,
   userId: string,
   isStaff: boolean,
+  role?: User["role"],
 ): Promise<AcademicYearData> {
   const yearResult = await db
     .from("academic_years")
@@ -227,18 +230,44 @@ export async function loadAcademicYearData(
   const academicYears = (yearResult.data ?? []).map((row) =>
     toAcademicYear(row),
   );
+  const assignments =
+    role === "teacher"
+      ? await teacherClassAssignments(db, userId)
+      : null;
+  const assignedSectionIds = assignments
+    ? assignments.map((assignment) => assignment.classSectionId)
+    : [];
+  const assignedYearIds = assignments
+    ? new Set(assignments.map((assignment) => assignment.academicYearId))
+    : null;
+  const visibleAcademicYears = assignedYearIds
+    ? academicYears.filter((year) => assignedYearIds.has(year.id))
+    : academicYears;
   const currentAcademicYearId =
-    academicYears.find((year) => year.isCurrent)?.id ??
-    academicYears[0]?.id ??
+    visibleAcademicYears.find((year) => year.isCurrent)?.id ??
+    visibleAcademicYears[0]?.id ??
     null;
 
   let enrollmentQuery = db.from("student_enrollments").select("*");
-  if (!isStaff) enrollmentQuery = enrollmentQuery.eq("user_id", userId);
+  if (role === "teacher") {
+    if (assignedSectionIds.length === 0) {
+      return {
+        academicYears: visibleAcademicYears,
+        classSections: [],
+        enrollments: [],
+        currentAcademicYearId,
+        currentClassSectionId: null,
+      };
+    }
+    enrollmentQuery = enrollmentQuery.in("class_section_id", assignedSectionIds);
+  } else if (!isStaff) {
+    enrollmentQuery = enrollmentQuery.eq("user_id", userId);
+  }
   const enrollmentResult = await enrollmentQuery.order("created_at");
   if (enrollmentResult.error) {
     if (isMissingAcademicYearSchema(enrollmentResult.error)) {
       return {
-        academicYears,
+        academicYears: visibleAcademicYears,
         classSections: [],
         enrollments: [],
         currentAcademicYearId,
@@ -252,11 +281,22 @@ export async function loadAcademicYearData(
   );
 
   let sectionQuery = db.from("class_sections").select("*");
-  if (!isStaff) {
+  if (role === "teacher") {
+    if (assignedSectionIds.length === 0) {
+      return {
+        academicYears: visibleAcademicYears,
+        classSections: [],
+        enrollments,
+        currentAcademicYearId,
+        currentClassSectionId: null,
+      };
+    }
+    sectionQuery = sectionQuery.in("id", assignedSectionIds);
+  } else if (!isStaff) {
     const sectionIds = [...new Set(enrollments.map((e) => e.classSectionId))];
     if (sectionIds.length === 0) {
       return {
-        academicYears,
+        academicYears: visibleAcademicYears,
         classSections: [],
         enrollments,
         currentAcademicYearId,

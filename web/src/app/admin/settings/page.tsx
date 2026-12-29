@@ -16,7 +16,7 @@ import { RequireUser } from "@/components/layout/require-user";
 import { AdminShell } from "@/components/layout/admin-shell";
 import { Button } from "@/components/ui/button";
 import { Slab } from "@/components/ui/card";
-import { Helper, SelectInput, TextInput } from "@/components/ui/field";
+import { SelectInput, TextInput } from "@/components/ui/field";
 import { Switch } from "@/components/ui/toggle";
 import { Avatar, Chip } from "@/components/ui/bits";
 import { AVATAR_OPTIONS } from "@/data/seed";
@@ -53,6 +53,7 @@ export function AdminSettingsContent({
   studentsOnly?: boolean;
 }) {
   const {
+    currentUser,
     settings,
     updateSettings,
     users,
@@ -68,6 +69,9 @@ export function AdminSettingsContent({
   const { showToast } = useToast();
 
   const [studentFormOpen, setStudentFormOpen] = useState(false);
+  const [studentTemporaryPassword, setStudentTemporaryPassword] = useState<
+    string | null
+  >(null);
   const [studentActivity, setStudentActivity] = useState<
     StudentActivityRecord[]
   >([]);
@@ -250,7 +254,7 @@ export function AdminSettingsContent({
 
   const submitStudent = async (e: React.FormEvent) => {
     e.preventDefault();
-    const error = await addStudent({
+    const result = await addStudent({
       fullName: form.fullName,
       username: form.username,
       className: form.className,
@@ -258,12 +262,12 @@ export function AdminSettingsContent({
       avatarIcon: form.avatarIcon,
       academicYearId: form.academicYearId,
     });
-    if (error) {
-      setFormErrors({ username: error });
+    if (result.error) {
+      setFormErrors({ username: result.error });
       return;
     }
+    setStudentTemporaryPassword(result.temporaryPassword ?? null);
     setFormErrors({});
-    setStudentFormOpen(false);
     showToast(`Đã thêm học sinh ${form.fullName.trim()}.`, "success");
     setForm({
       fullName: "",
@@ -568,23 +572,28 @@ export function AdminSettingsContent({
                 Thử tải lại
               </Button>
             ) : null}
-            <Button
-              size="sm"
-              variant={studentFormOpen ? "ghost" : "ink"}
-              onClick={() => setStudentFormOpen((open) => !open)}
-            >
-              {studentFormOpen ? (
-                <>
-                  <X size={16} strokeWidth={2.75} />
-                  Đóng
-                </>
-              ) : (
-                <>
-                  <Plus size={16} strokeWidth={3} />
-                  Thêm học sinh
-                </>
-              )}
-            </Button>
+            {currentUser?.role === "admin" ? (
+              <Button
+                size="sm"
+                variant={studentFormOpen ? "ghost" : "ink"}
+                onClick={() => {
+                  setStudentFormOpen((open) => !open);
+                  setStudentTemporaryPassword(null);
+                }}
+              >
+                {studentFormOpen ? (
+                  <>
+                    <X size={16} strokeWidth={2.75} />
+                    Đóng
+                  </>
+                ) : (
+                  <>
+                    <Plus size={16} strokeWidth={3} />
+                    Thêm học sinh
+                  </>
+                )}
+              </Button>
+            ) : null}
           </div>
         </div>
 
@@ -602,6 +611,19 @@ export function AdminSettingsContent({
             onSubmit={submitStudent}
             className="mt-4 rounded-control border border-ink/8 bg-sheet px-4 py-4"
           >
+            {studentTemporaryPassword ? (
+              <div
+                className="mb-3 rounded-xl border border-[#b8d7c0] bg-[#f0faf2] p-3"
+                role="status"
+              >
+                <p className="text-[13px] font-extrabold">
+                  Mật khẩu tạm — chỉ hiển thị lần này. Học sinh phải đổi mật khẩu khi đăng nhập.
+                </p>
+                <p className="mt-2 select-all rounded-lg bg-white px-3 py-2 font-mono font-bold tracking-wider">
+                  {studentTemporaryPassword}
+                </p>
+              </div>
+            ) : null}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <TextInput
                 label="Họ và tên"
@@ -667,7 +689,6 @@ export function AdminSettingsContent({
               <Plus size={16} strokeWidth={3} />
               Thêm học sinh
             </Button>
-            <Helper>Mật khẩu tạm mặc định là 123456.</Helper>
           </form>
         ) : null}
 
@@ -730,31 +751,33 @@ export function AdminSettingsContent({
                     <span className="text-right text-[11px] font-semibold text-ink/50">
                       Last login: {formatLastLogin(student.lastLoginAt)}
                     </span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={async () => {
-                        try {
-                          const temp = await resetStudentPassword(student.id);
-                          showToast(
-                            `Đã cấp mật khẩu tạm cho ${student.fullName}: ${temp}`,
-                            "success",
-                          );
-                        } catch (error) {
-                          showToast(
-                            error instanceof Error
-                              ? error.message
-                              : "Không thể đặt lại mật khẩu.",
-                            "error",
-                          );
-                        }
-                      }}
-                      className="h-10 shrink-0 px-3 text-[12px]"
-                    >
-                      <KeyRound size={14} strokeWidth={2.25} />
-                      Cấp lại mật khẩu
-                    </Button>
+                    {currentUser?.role === "admin" ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={async () => {
+                          try {
+                            const temp = await resetStudentPassword(student.id);
+                            showToast(
+                              `Đã cấp mật khẩu tạm cho ${student.fullName}: ${temp}`,
+                              "success",
+                            );
+                          } catch (error) {
+                            showToast(
+                              error instanceof Error
+                                ? error.message
+                                : "Không thể đặt lại mật khẩu.",
+                              "error",
+                            );
+                          }
+                        }}
+                        className="h-10 shrink-0 px-3 text-[12px]"
+                      >
+                        <KeyRound size={14} strokeWidth={2.25} />
+                        Cấp lại mật khẩu
+                      </Button>
+                    ) : null}
                   </div>
                 </div>
                 <Link
@@ -815,7 +838,7 @@ export function AdminSettingsContent({
 
 export default function AdminSettingsPage() {
   return (
-    <RequireUser role="admin" allowStaff>
+    <RequireUser role="admin">
       <AdminSettingsContent />
     </RequireUser>
   );

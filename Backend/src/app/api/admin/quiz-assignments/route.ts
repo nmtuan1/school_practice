@@ -5,6 +5,7 @@ import {
   staffUser,
 } from "@/lib/server/auth";
 import { getSupabase } from "@/lib/server/supabase";
+import { assertTeacherClassAccess } from "@/lib/server/teacher-scope";
 
 function toAssignment(row: Record<string, unknown>) {
   return {
@@ -23,7 +24,7 @@ function toAssignment(row: Record<string, unknown>) {
 
 export async function POST(request: Request) {
   try {
-    await staffUser();
+    const staff = await staffUser();
     const body = await readJson(request);
     if (
       typeof body.academicYearId !== "string" ||
@@ -42,11 +43,25 @@ export async function POST(request: Request) {
     const db = getSupabase();
     const { data: quiz, error: quizError } = await db
       .from("quizzes")
-      .select("id, grade")
+      .select("id, grade, created_by")
       .eq("id", body.quizId)
       .maybeSingle();
     if (quizError) throw new Error(quizError.message);
     if (!quiz) throw new ApiError("Không tìm thấy bộ đề.", 404);
+    if (staff.role === "teacher") {
+      if (quiz.created_by !== staff.id) {
+        throw new ApiError("Chỉ có thể gán bộ đề do bạn sở hữu.", 403);
+      }
+      if (!body.classSectionId) {
+        throw new ApiError("Giáo viên chỉ được gán đề cho lớp được phân công.", 403);
+      }
+      await assertTeacherClassAccess(
+        db,
+        staff,
+        body.classSectionId,
+        body.academicYearId,
+      );
+    }
     if (Number(quiz.grade) !== body.grade) {
       throw new ApiError("Bộ đề không thuộc khối lớp đã chọn.", 400);
     }

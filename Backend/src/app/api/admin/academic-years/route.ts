@@ -1,10 +1,12 @@
 import {
+  adminUser,
   ApiError,
   errorResponse,
   readJson,
   staffUser,
 } from "@/lib/server/auth";
 import { getSupabase } from "@/lib/server/supabase";
+import { teacherClassAssignments } from "@/lib/server/teacher-scope";
 
 function toAcademicYear(row: Record<string, unknown>) {
   return {
@@ -18,14 +20,27 @@ function toAcademicYear(row: Record<string, unknown>) {
 
 export async function GET() {
   try {
-    await staffUser();
-    const { data, error } = await getSupabase()
+    const user = await staffUser();
+    const db = getSupabase();
+    const { data, error } = await db
       .from("academic_years")
       .select("id, code, start_date, end_date, is_current")
       .order("start_date", { ascending: false });
     if (error) throw new Error(error.message);
+    const assignedYearIds =
+      user.role === "teacher"
+        ? new Set(
+            (await teacherClassAssignments(db, user.id)).map(
+              (assignment) => assignment.academicYearId,
+            ),
+          )
+        : null;
     return Response.json({
-      academicYears: (data ?? []).map((row) => toAcademicYear(row)),
+      academicYears: (data ?? [])
+        .filter(
+          (row) => !assignedYearIds || assignedYearIds.has(String(row.id)),
+        )
+        .map((row) => toAcademicYear(row)),
     });
   } catch (error) {
     return errorResponse(error);
@@ -34,7 +49,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    await staffUser();
+    await adminUser();
     const body = await readJson(request);
     if (
       typeof body.code !== "string" ||

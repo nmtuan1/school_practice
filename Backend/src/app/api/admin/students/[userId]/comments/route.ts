@@ -6,6 +6,7 @@ import {
 } from "@/lib/server/auth";
 import { resolveStudentAcademicContext } from "@/lib/server/academic-years";
 import { getSupabase } from "@/lib/server/supabase";
+import { assertTeacherStudentAccess } from "@/lib/server/teacher-scope";
 
 const PAGE_SIZE = 1000;
 const UUID_PATTERN =
@@ -97,7 +98,7 @@ export async function GET(
   context: { params: Promise<{ userId: string }> },
 ) {
   try {
-    await staffUser();
+    const staff = await staffUser();
     const { userId } = await context.params;
     if (!UUID_PATTERN.test(userId)) {
       throw new ApiError("Thông tin học sinh không hợp lệ.", 400);
@@ -106,6 +107,7 @@ export async function GET(
     const db = getSupabase();
     const academicYearId =
       new URL(request.url).searchParams.get("academicYearId") ?? undefined;
+    await assertTeacherStudentAccess(db, staff, userId, academicYearId);
     const academicContext = await resolveStudentAcademicContext(
       db,
       userId,
@@ -244,6 +246,7 @@ export async function POST(
     }
 
     const db = getSupabase();
+    await assertTeacherStudentAccess(db, staff, userId);
     await ensureStudent(db, userId);
     const body = await readJson(request);
     if (
@@ -295,7 +298,7 @@ export async function PATCH(
   context: { params: Promise<{ userId: string }> },
 ) {
   try {
-    await staffUser();
+    const staff = await staffUser();
     const { userId } = await context.params;
     if (!UUID_PATTERN.test(userId)) {
       throw new ApiError("Thông tin học sinh không hợp lệ.", 400);
@@ -314,6 +317,7 @@ export async function PATCH(
     }
 
     const db = getSupabase();
+    await assertTeacherStudentAccess(db, staff, userId);
     await ensureStudent(db, userId);
     const { data, error } = await db
       .from("student_comment_messages")

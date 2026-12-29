@@ -11,25 +11,30 @@ import {
 } from "@/lib/server/student-leaderboards";
 import { getSupabase } from "@/lib/server/supabase";
 import { isStaffRole } from "@/lib/types";
+import { teacherClassAssignments } from "@/lib/server/teacher-scope";
 
 const PAGE_SIZE = 1000;
 
 async function loadClassmates(
   grade: number,
   className: string,
+  studentIds: string[] | null,
 ): Promise<LeaderboardStudentRow[]> {
+  if (studentIds?.length === 0) return [];
   const db = getSupabase();
   const students: LeaderboardStudentRow[] = [];
   let offset = 0;
 
   while (true) {
-    const { data, error } = await db
+    let query = db
       .from("users")
       .select("id, full_name, avatar_icon, total_stars")
       .eq("grade", grade)
       .eq("class_name", className)
       .eq("role", "student")
-      .eq("is_active", true)
+      .eq("is_active", true);
+    if (studentIds) query = query.in("id", studentIds);
+    const { data, error } = await query
       .order("id")
       .range(offset, offset + PAGE_SIZE - 1);
     if (error) throw new Error(`Không thể tải danh sách lớp: ${error.message}`);
@@ -111,11 +116,59 @@ export async function GET(request: Request) {
       requestedGrade >= 1 &&
       requestedGrade <= 12 &&
       Boolean(requestedClassName);
+    if (user.role === "teacher" && !canUseRequestedClass) {
+      throw new ApiError("Chọn một lớp được phân công để xem bảng vinh danh.", 400);
+    }
     const grade = canUseRequestedClass ? requestedGrade : user.grade;
     const className = canUseRequestedClass
       ? requestedClassName!
       : user.className;
-    const classmates = await loadClassmates(grade, className);
+    let teacherStudentIds: string[] | null = null;
+    if (user.role === "teacher") {
+      const db = getSupabase();
+      const academicYearId =
+        url.searchParams.get("academicYearId")?.trim() || undefined;
+      if (!academicYearId) {
+        throw new ApiError("Cần chọn niên khóa của lớp.", 400);
+      }
+      const assignments = await teacherClassAssignments(
+        db,
+        user.id,
+        academicYearId,
+      );
+      const sectionIds = assignments
+        .filter((assignment) => assignment.grade === grade)
+        .map((assignment) => assignment.classSectionId);
+      if (sectionIds.length === 0) {
+        throw new ApiError("Bạn không được phân công quản lý lớp này.", 403);
+      }
+      const { data: sections, error: sectionError } = await db
+        .from("class_sections")
+        .select("id")
+        .in("id", sectionIds)
+        .eq("grade", grade)
+        .eq("class_name", className);
+      if (sectionError) throw new Error(sectionError.message);
+      const matchingSectionIds = (sections ?? []).map((section) =>
+        String(section.id),
+      );
+      if (matchingSectionIds.length === 0) {
+        throw new ApiError("Bạn không được phân công quản lý lớp này.", 403);
+      }
+      const { data: enrollments, error: enrollmentError } = await db
+        .from("student_enrollments")
+        .select("user_id")
+        .in("class_section_id", matchingSectionIds);
+      if (enrollmentError) throw new Error(enrollmentError.message);
+      teacherStudentIds = [
+        ...new Set((enrollments ?? []).map((row) => String(row.user_id))),
+      ];
+    }
+    const classmates = await loadClassmates(
+      grade,
+      className,
+      teacherStudentIds,
+    );
     const attempts = await loadAttempts(classmates.map((student) => student.id));
 
     return Response.json({

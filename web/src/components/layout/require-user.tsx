@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useApp } from "@/lib/store";
 import { isStaffRole, type User } from "@/lib/types";
 
@@ -27,6 +27,9 @@ export function RequireUser({
 }) {
   const { currentUser, hydrated } = useApp();
   const router = useRouter();
+  const pathname = usePathname();
+  const mustChangePassword =
+    Boolean(currentUser?.mustChangePassword) && pathname !== "/profile";
   const wrongRole =
     !!role &&
     !!currentUser &&
@@ -39,11 +42,23 @@ export function RequireUser({
       router.replace("/login");
       return;
     }
-    if (wrongRole) {
-      router.replace(isStaffRole(currentUser.role) ? "/admin/settings" : "/dashboard");
+    if (mustChangePassword) {
+      router.replace("/profile");
+      return;
     }
-  }, [hydrated, currentUser, wrongRole, router]);
+    if (wrongRole) {
+      router.replace(
+        currentUser.role === "teacher"
+          ? "/admin/tracking"
+          : isStaffRole(currentUser.role)
+            ? "/admin/settings"
+            : "/dashboard",
+      );
+    }
+  }, [hydrated, currentUser, mustChangePassword, wrongRole, router]);
 
-  if (!hydrated || !currentUser || wrongRole) return <LoadingShell />;
+  if (!hydrated || !currentUser || wrongRole || mustChangePassword) {
+    return <LoadingShell />;
+  }
   return <>{children}</>;
 }

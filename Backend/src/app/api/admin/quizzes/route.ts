@@ -16,6 +16,7 @@ import { getSupabase } from "@/lib/server/supabase";
 import { validateQuizQuestions } from "@/lib/server/quiz-validation";
 import { slugify } from "@/lib/scoring";
 import { SUBJECT_CODES } from "@/lib/types";
+import { teacherClassAssignments } from "@/lib/server/teacher-scope";
 
 export async function POST(request: Request) {
   try {
@@ -49,6 +50,22 @@ export async function POST(request: Request) {
     const baseId = `g${body.grade}_${body.subject}_${slugify(body.title) || "de-moi"}`;
     const db = getSupabase();
     const academicYear = await currentAcademicYear(db);
+    const teacherSections =
+      staff.role === "teacher"
+        ? await teacherClassAssignments(db, staff.id, academicYear?.id)
+        : [];
+    const matchingTeacherSections = teacherSections.filter(
+      (section) => section.grade === body.grade,
+    );
+    if (
+      staff.role === "teacher" &&
+      (!academicYear || matchingTeacherSections.length === 0)
+    ) {
+      throw new ApiError(
+        "Bạn chưa được phân công lớp thuộc khối này trong niên khóa hiện tại.",
+        403,
+      );
+    }
     const { data: existingRows, error: existingError } = await db
       .from("quizzes")
       .select("id")
@@ -100,12 +117,33 @@ export async function POST(request: Request) {
 
     if (academicYear) {
       try {
-        await assignQuizToAcademicYearGradeWide(
-          db,
-          academicYear.id,
-          id,
-          body.grade,
-        );
+        if (staff.role === "teacher") {
+          const { error: assignmentError } = await db
+            .from("quiz_assignments")
+            .upsert(
+              matchingTeacherSections.map((section) => ({
+                academic_year_id: academicYear.id,
+                quiz_id: id,
+                grade: body.grade as number,
+                class_section_id: section.classSectionId,
+                is_published: true,
+                available_from: null,
+                available_until: null,
+              })),
+              {
+                onConflict:
+                  "academic_year_id,quiz_id,grade,class_section_id",
+              },
+            );
+          if (assignmentError) throw new Error(assignmentError.message);
+        } else {
+          await assignQuizToAcademicYearGradeWide(
+            db,
+            academicYear.id,
+            id,
+            body.grade,
+          );
+        }
       } catch (assignmentError) {
         const rollback = await db
           .from("quizzes")

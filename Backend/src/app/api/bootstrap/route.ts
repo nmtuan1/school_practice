@@ -8,6 +8,10 @@ import { settingsFromRows, toAttempt, toQuiz } from "@/lib/server/models";
 import { isQuizVisibleToStudent } from "@/lib/server/student-quiz-visibility";
 import { getSupabase } from "@/lib/server/supabase";
 import {
+  teacherClassAssignments,
+  teacherStudentIds,
+} from "@/lib/server/teacher-scope";
+import {
   isStaffRole,
   type QuizReminder,
   type TeacherCommentMessage,
@@ -71,13 +75,39 @@ async function loadStudentQuizReminders(
 
 export async function GET() {
   try {
-    const user = await currentUser();
+    const user = await currentUser(true);
     const isStaff = isStaffRole(user.role);
     const db = getSupabase();
+    if (user.mustChangePassword) {
+      const { data: settingRows, error: settingsError } = await db
+        .from("app_settings")
+        .select("key, value");
+      if (settingsError) throw new Error(settingsError.message);
+      return Response.json({
+        currentUser: user,
+        currentAcademicYearId: null,
+        currentClassSectionId: null,
+        academicYears: [],
+        classSections: [],
+        enrollments: [],
+        users: [user],
+        quizzes: [],
+        attempts: [],
+        historyQuizzes: [],
+        settings: settingsFromRows(settingRows ?? []),
+        teacherComments: [],
+        quizReminders: [],
+      });
+    }
     const studentContext = isStaff
       ? null
       : await resolveStudentAcademicContext(db, user.id);
-    const academicData = await loadAcademicYearData(db, user.id, isStaff);
+    const academicData = await loadAcademicYearData(
+      db,
+      user.id,
+      isStaff,
+      user.role,
+    );
     const currentUserForResponse = studentContext
       ? {
           ...user,
@@ -88,6 +118,35 @@ export async function GET() {
     const assignedIds = studentContext
       ? await assignedQuizIds(db, studentContext)
       : null;
+    const teacherAssignments =
+      user.role === "teacher"
+        ? await teacherClassAssignments(db, user.id)
+        : null;
+    const teacherStudentIdList =
+      user.role === "teacher"
+        ? await teacherStudentIds(db, user.id)
+        : null;
+    const assignedTeacherQuizIds = new Set<string>();
+    if (teacherAssignments?.length) {
+      const { data: assignmentRows, error: assignmentError } = await db
+        .from("quiz_assignments")
+        .select("quiz_id, academic_year_id, grade, class_section_id")
+        .in(
+          "academic_year_id",
+          [...new Set(teacherAssignments.map((assignment) => assignment.academicYearId))],
+        );
+      if (assignmentError) throw new Error(assignmentError.message);
+      for (const assignment of assignmentRows ?? []) {
+        const accessible = teacherAssignments.some(
+          (teacherAssignment) =>
+            teacherAssignment.academicYearId === assignment.academic_year_id &&
+            teacherAssignment.grade === Number(assignment.grade) &&
+            (assignment.class_section_id === null ||
+              teacherAssignment.classSectionId === assignment.class_section_id),
+        );
+        if (accessible) assignedTeacherQuizIds.add(String(assignment.quiz_id));
+      }
+    }
 
     let quizQuery = db.from("quizzes").select("*").order("sort_order");
     if (!isStaff) {
@@ -151,7 +210,16 @@ export async function GET() {
         )
         .order("created_at");
       if (userError) throw new Error(userError.message);
-      users = (userRows ?? []).map(toUser);
+      users =
+        user.role === "teacher"
+          ? (userRows ?? [])
+              .filter(
+                (row) =>
+                  String(row.id) === user.id ||
+                  teacherStudentIdList?.includes(String(row.id)),
+              )
+              .map(toUser)
+          : (userRows ?? []).map(toUser);
     }
 
     return Response.json({
@@ -163,17 +231,33 @@ export async function GET() {
       enrollments: academicData.enrollments,
       users,
       quizzes: quizzes.filter(
-        (quiz) =>
-          isStaff ||
-          isQuizVisibleToStudent(
-            quiz,
-            currentUserForResponse.grade,
-            assignedIds,
-            settings,
-          ),
+        (quiz) => {
+          if (user.role === "teacher") {
+            return (
+              assignedTeacherQuizIds.has(quiz.id) ||
+              quiz.createdBy === user.id
+            );
+          }
+          return (
+            isStaff ||
+            isQuizVisibleToStudent(
+              quiz,
+              currentUserForResponse.grade,
+              assignedIds,
+              settings,
+            )
+          );
+        },
       ),
       attempts: (attemptResult.data ?? []).map((row) => toAttempt(row)),
-      historyQuizzes: (historyQuizResult.data ?? []).map((row) => toQuiz(row)),
+      historyQuizzes: (historyQuizResult.data ?? [])
+        .filter(
+          (row) =>
+            user.role !== "teacher" ||
+            assignedTeacherQuizIds.has(String(row.id)) ||
+            row.created_by === user.id,
+        )
+        .map((row) => toQuiz(row)),
       settings,
       teacherComments,
       quizReminders,

@@ -19,10 +19,21 @@ import { useToast } from "@/lib/toast";
 
 const NAV = [
   { href: "/dashboard", label: "Xem giao diện học sinh", icon: Eye },
-  { href: "/admin/settings", label: "Cài đặt hệ thống", icon: Settings2 },
+  {
+    href: "/admin/settings",
+    label: "Cài đặt hệ thống",
+    icon: Settings2,
+    adminOnly: true,
+  },
   { href: "/admin/quizzes", label: "Quản lý bộ đề", icon: List },
   { href: "/admin/quiz-builder", label: "Tạo đề luyện tập", icon: SquarePen },
   { href: "/admin/students", label: "Học sinh", icon: Users },
+  {
+    href: "/admin/users",
+    label: "Tài khoản",
+    icon: UserRound,
+    adminOnly: true,
+  },
   {
     href: "/admin/tracking",
     label: "Theo dõi & nhắc nhở",
@@ -56,7 +67,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     (section) => section.id === selectedClassSectionId,
   );
   const visibleNav = NAV.filter(
-    (item) => !item.adminOnly || currentUser?.role === "admin",
+    (item) =>
+      !currentUser?.mustChangePassword &&
+      (!item.adminOnly || currentUser?.role === "admin"),
   );
   const handleLogout = async () => {
     try {
@@ -73,7 +86,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-page">
       <header className="mx-auto flex h-[72px] w-full max-w-[1320px] items-center justify-between gap-3 px-4 md:h-[88px] md:px-8">
-        <Link href="/admin/settings" className="flex items-baseline gap-2">
+        <Link
+          href={currentUser?.mustChangePassword ? "/profile" : "/admin/settings"}
+          className="flex items-baseline gap-2"
+        >
           <span className="text-[19px] font-black md:text-[21px]">Học Vui</span>
           <span className="text-[12px] font-extrabold text-ink/45">
             {currentUser?.role === "teacher" ? "Giáo viên" : "Quản trị"}
@@ -103,6 +119,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
+      {!currentUser?.mustChangePassword ? (
       <div className="mx-auto flex w-full max-w-[1320px] flex-wrap items-center gap-2 px-4 pb-3 md:px-8">
         <span className="text-[12.5px] font-extrabold text-ink/55">
           Đang quản lý
@@ -155,6 +172,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           </span>
         ) : null}
       </div>
+      ) : null}
 
       <div className="mx-auto flex w-full max-w-[1320px] flex-col px-4 pb-16 md:flex-row md:gap-6 md:px-8">
         <aside className="md:sticky md:top-6 md:self-start md:h-fit md:w-[236px] md:shrink-0">

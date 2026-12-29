@@ -1,6 +1,6 @@
-import { randomInt } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { hash } from "bcryptjs";
-import { ApiError, errorResponse, staffUser } from "@/lib/server/auth";
+import { adminUser, ApiError, errorResponse } from "@/lib/server/auth";
 import { getSupabase } from "@/lib/server/supabase";
 
 export async function POST(
@@ -8,9 +8,9 @@ export async function POST(
   context: { params: Promise<{ userId: string }> },
 ) {
   try {
-    await staffUser();
+    await adminUser();
     const { userId } = await context.params;
-    const temporaryPassword = `hv${randomInt(1000, 10000)}`;
+    const temporaryPassword = randomBytes(12).toString("hex");
     const { data, error } = await getSupabase()
       .from("users")
       .update({

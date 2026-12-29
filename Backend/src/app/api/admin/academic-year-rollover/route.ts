@@ -1,8 +1,8 @@
 import {
   ApiError,
+  adminUser,
   errorResponse,
   readJson,
-  staffUser,
 } from "@/lib/server/auth";
 import { getSupabase } from "@/lib/server/supabase";
 
@@ -14,7 +14,7 @@ interface RolloverEntry {
 
 export async function POST(request: Request) {
   try {
-    await staffUser();
+    await adminUser();
     const body = await readJson(request);
     if (
       typeof body.sourceAcademicYearId !== "string" ||

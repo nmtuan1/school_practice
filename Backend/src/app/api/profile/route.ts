@@ -34,7 +34,7 @@ export async function PATCH(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const user = await currentUser();
+    const user = await currentUser(true);
     const body = (await readJson(request)) as {
       currentPassword?: unknown;
       newPassword?: unknown;

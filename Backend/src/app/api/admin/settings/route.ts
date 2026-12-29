@@ -1,5 +1,5 @@
 import {
-  staffUser,
+  adminUser,
   ApiError,
   errorResponse,
   readJson,
@@ -37,7 +37,7 @@ function mergeGradeSubjects(
 
 export async function PATCH(request: Request) {
   try {
-    const staff = await staffUser();
+    const admin = await adminUser();
     const patch = (await readJson(request)) as Partial<AppSettings>;
     const db = getSupabase();
     const { data: rows, error: readError } = await db
@@ -100,14 +100,14 @@ export async function PATCH(request: Request) {
       values.push({
         key: "enabled_grades",
         value: next.enabledGrades,
-        updated_by: staff.id,
+        updated_by: admin.id,
       });
     }
     if (patch.grade1Subjects !== undefined) {
       values.push({
         key: "grade_1_subjects",
         value: next.grade1Subjects,
-        updated_by: staff.id,
+        updated_by: admin.id,
       });
     }
     if (
@@ -117,7 +117,7 @@ export async function PATCH(request: Request) {
       values.push({
         key: "grade_subjects",
         value: next.gradeSubjects,
-        updated_by: staff.id,
+        updated_by: admin.id,
       });
     }
     if (patch.quizPlayer !== undefined) {
@@ -129,7 +129,7 @@ export async function PATCH(request: Request) {
           enable_tts: next.quizPlayer.enableTts,
           min_password_length: next.quizPlayer.minPasswordLength,
         },
-        updated_by: staff.id,
+        updated_by: admin.id,
       });
     }
     if (values.length > 0) {

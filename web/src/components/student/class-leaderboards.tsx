@@ -47,9 +47,11 @@ function formatWeekDate(dateKey: string): string {
 export function ClassLeaderboards({
   grade,
   className,
+  academicYearId,
 }: {
   grade: number;
   className: string;
+  academicYearId?: string;
 }) {
   const [leaderboards, setLeaderboards] = useState<StudentLeaderboards | null>(
     null,
@@ -70,6 +72,7 @@ export function ClassLeaderboards({
           grade: String(grade),
           className,
         });
+        if (academicYearId) params.set("academicYearId", academicYearId);
         const response = await fetch(
           `/api/student/leaderboard?${params.toString()}`,
           { credentials: "same-origin" },
@@ -102,7 +105,7 @@ export function ClassLeaderboards({
     return () => {
       active = false;
     };
-  }, [className, grade, retry]);
+  }, [academicYearId, className, grade, retry]);
 
   return (
     <section

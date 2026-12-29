@@ -5,6 +5,7 @@ import {
   staffUser,
 } from "@/lib/server/auth";
 import { getSupabase } from "@/lib/server/supabase";
+import { teacherQuizClassSectionIds } from "@/lib/server/teacher-scope";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -52,6 +53,18 @@ export async function POST(request: Request) {
     if (!quiz) throw new ApiError("Không tìm thấy bộ đề đã phát hành.", 404);
 
     const uniqueStudentIds = [...new Set(studentIds)];
+    let teacherSectionIds: string[] | null = null;
+    if (staff.role === "teacher") {
+      teacherSectionIds = await teacherQuizClassSectionIds(
+        db,
+        staff.id,
+        quizId,
+        Number(quiz.grade),
+      );
+      if (teacherSectionIds.length === 0) {
+        throw new ApiError("Bộ đề không được gán cho lớp bạn phụ trách.", 403);
+      }
+    }
     const { data: students, error: studentsError } = await db
       .from("users")
       .select("id")
@@ -65,6 +78,23 @@ export async function POST(request: Request) {
         "Chỉ có thể nhắc học sinh đang hoạt động trong khối của bộ đề.",
         400,
       );
+    }
+    if (teacherSectionIds) {
+      const { data: enrollments, error: enrollmentError } = await db
+        .from("student_enrollments")
+        .select("user_id")
+        .in("user_id", uniqueStudentIds)
+        .in("class_section_id", teacherSectionIds);
+      if (enrollmentError) throw new Error(enrollmentError.message);
+      const accessibleStudentIds = new Set(
+        (enrollments ?? []).map((row) => String(row.user_id)),
+      );
+      if (uniqueStudentIds.some((id) => !accessibleStudentIds.has(id))) {
+        throw new ApiError(
+          "Chỉ có thể nhắc học sinh thuộc lớp được phân công và đã nhận bộ đề.",
+          403,
+        );
+      }
     }
 
     const { data, error } = await db

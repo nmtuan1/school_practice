@@ -178,7 +178,14 @@ interface AppContextValue extends PersistedState {
     username: string,
     password: string,
     remember: boolean,
-  ) => Promise<{ ok: true; role: User["role"] } | { ok: false; error: string }>;
+  ) => Promise<
+    | {
+        ok: true;
+        role: User["role"];
+        mustChangePassword: boolean;
+      }
+    | { ok: false; error: string }
+  >;
   logout: () => Promise<void>;
   updateAvatar: (icon: string) => Promise<void>;
   changePassword: (current: string, next: string) => Promise<string | null>;
@@ -188,7 +195,9 @@ interface AppContextValue extends PersistedState {
   recordAttempt: (attempt: QuizAttemptDraft) => Promise<QuizAttempt>;
   recordAttempts: (attempts: QuizAttemptDraft[]) => Promise<QuizAttempt[]>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
-  addStudent: (input: NewStudentInput) => Promise<string | null>;
+  addStudent: (
+    input: NewStudentInput,
+  ) => Promise<{ error: string | null; temporaryPassword?: string }>;
   resetStudentPassword: (userId: string) => Promise<string>;
   replyToTeacherComment: (
     attemptId: string | null,
@@ -328,7 +337,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         setState(applyBootstrap(bootstrap));
         setBackendError(null);
-        return { ok: true, role: result.user.role };
+        return {
+          ok: true,
+          role: result.user.role,
+          mustChangePassword: result.user.mustChangePassword,
+        };
       } catch (error) {
         return {
           ok: false,
@@ -494,16 +507,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const addStudent = useCallback<AppContextValue["addStudent"]>(
     async (input) => {
       try {
-        await apiRequest<{ ok: boolean }>("/api/admin/students", {
+        const result = await apiRequest<{ temporaryPassword: string }>(
+          "/api/admin/students",
+          {
           method: "POST",
           body: JSON.stringify(input),
-        });
+          },
+        );
         await refresh();
-        return null;
+        return { error: null, temporaryPassword: result.temporaryPassword };
       } catch (error) {
-        return error instanceof Error
-          ? error.message
-          : "Không thể thêm học sinh.";
+        return {
+          error:
+            error instanceof Error
+              ? error.message
+              : "Không thể thêm học sinh.",
+        };
       }
     },
     [refresh],
